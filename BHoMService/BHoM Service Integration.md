@@ -11,7 +11,7 @@ The aim is a working **hackathon demo**: one floor and one service run. The run 
 
 **Test case:** `bentley_hackathon_itwins/Arch/Arc Drawing.bim`, User A's sample "Fire protection routing sample", which now includes 12 routing stops. See "Test case" below.
 
-**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is in progress: the request contract is done (see "Data contract").
+**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is in progress: the request and response contract is done (see "Data contract").
 
 Decisions so far:
 - BHoM runs in a **local .NET helper process** that **ships inside the Studio app**. BHoM comes from **NuGet**, not from `C:\ProgramData\BHoM`.
@@ -270,7 +270,7 @@ All penalties come from the request, so User C can compare runs with different s
 ## Data contract
 
 The JSON Schemas in `contract/` (draft 2020-12) are the source of truth. `studio-app/common/RoutingContract.ts` mirrors them in TypeScript, and Phase 2 adds C# records. Change the schema first, then the types.
-- **SI units throughout**, as in BHoM: coordinates and lengths in metres (the iModel's world coordinates), penalties in equivalent metres of length, multipliers dimensionless. The request carries `units: "m"` and the schema rejects anything else.
+- **SI units throughout**, as in BHoM: coordinates and lengths in metres (the iModel's world coordinates), penalties and costs in equivalent metres of length, times in seconds, multipliers dimensionless. Both documents carry `units: "m"` and the schemas reject anything else.
 - Element ids are Id64 strings (`0x…`), so results and warnings can point back at iModel elements.
 - Jest validates against the schemas with `ajv` (a devDependency, used only in tests and tools) in strict mode.
 
@@ -292,6 +292,24 @@ The JSON Schemas in `contract/` (draft 2020-12) are the source of truth. `studio
 | `warnings` | problems the reader found: `code`, `message`, `elementId` |
 
 Footprints are polygons (counter-clockwise, first point not repeated) even though the test case only has rectangles, so real polygon extraction can come later without a contract change.
+
+**Response** (`routing-response.schema.json`, example in `routing-response.example.json`). It reuses the request schema's `Id64`, `Point3` and `Section` by `$ref`, so validators load both schemas.
+
+| Field | Content |
+|---|---|
+| `status`, `error` | `ok`, `partial` (some legs failed; the rest are returned) or `failed` (nothing routed; `error` says why) |
+| `stopOrder` | `stopId`s in visiting (loop) or connection (tree) order |
+| `legs` | `index`, `from` / `to` (`origin`, `return`, `stop` + `stopId`, or `branch` for a tree leg that starts on an earlier leg), `status`, `message`, `path` (polyline including the risers), `length`, `cost`, `counts`, `openedSpaceIds` (the stop exception), `solveTime` |
+| `cost` | equivalent metres: `total` = `length` + `room` (tier multipliers above 1) + `elbow` + `wall` + `beam` + `reuse` (crossover and adjacency). Recomputed from the path, never from BHoM's `ShortestPathResult.Cost` |
+| `counts` | `elbows`, `wallPenetrations`, `beamPenetrations`, `crossings` |
+| `segments` | merged straight runs, one Pipe or Duct each: `legIndex`, `kind`, `start`, `end`, `length`, `section` |
+| `fittings` | `elbow` or `tee` at a `position`, per leg |
+| `penetrations` | `wall` or `beam`, the `elementId` crossed, `position`, per leg |
+| `totals` | `length`, `cost`, `counts`, `solveTime`, summed over the legs that routed |
+| `warnings` | `code` (e.g. `stopInProhibitedSpace`, `legUnreachable`), `message`, optional `stopId`, `legIndex`, `elementId` |
+| `timings` | `costMatrix`, `legs`, `total`, in seconds |
+
+The response example is the loop through the request example (origin → S1 in the Clean lab → S2 → return), worked by hand. Its numbers add up (path lengths, cost parts, totals, fittings and penetration counts), and a jest test checks that, so it can serve as a reference for Phase 2. It isn't solver output, so it needn't be the optimum.
 
 ## Folder layout (`bentley_hackathon_itwins/BHoMService`)
 
@@ -382,8 +400,8 @@ test-data/           local copies of Arc Drawing.bim (git-ignored), arc-request.
      - `ShortestPathResult.Cost` is unreliable and must be recomputed.
 
 **Phase 1: contract and test data.**
-- **Request contract — done.** Schema, example, TS types and a jest check. See "Data contract".
-- Write the response schema and `routing.config.json`, pre-filled with the test case's mapping: classes, `arc.*` JSON paths, tier mapping, and the origin, outlet, stop and inlet rules.
+- **Request and response contract — done.** Schemas, examples, TS types and jest checks. See "Data contract".
+- Write `routing.config.json`, pre-filled with the test case's mapping: classes, `arc.*` JSON paths, tier mapping, and the origin, outlet, stop and inlet rules.
 - **Use `Arch/Arc Drawing.bim` as the test case** instead of building a seed floor plan. Its 12 stops cover every tier, including two `no-route` stops, so **no test stops need adding**. Add a stop to a copy only if a test needs `sequence`.
 - `backend/imodelReader.ts` grows out of Phase 0's `briefcaseSpike.ts` read code (ECSQL, selection by `arcRole`). It's tested with jest on a local copy in `test-data/`, the same way as `backend/tests/spikes.test.ts`.
 - `tools/dump-request` uses that reader to produce `test-data/arc-request.json`. The helper can then be developed and tested without Studio.

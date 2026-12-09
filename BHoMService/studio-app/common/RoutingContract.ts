@@ -1,6 +1,6 @@
 // TypeScript mirror of the routing contract in BHoMService/contract/*.schema.json.
 // The JSON Schemas are the source of truth: change them first, then these types.
-// SI units throughout: coordinates and lengths in metres, costs in equivalent metres.
+// SI units throughout: coordinates and lengths in metres, costs in equivalent metres, times in seconds.
 
 /** iModel element id (Id64String), e.g. "0xbd". */
 export type Id64 = string;
@@ -126,4 +126,104 @@ export interface RoutingRequest {
   stops: RoutingStop[];
   /** Problems the reader found. */
   warnings?: RoutingWarning[];
+}
+
+/** One end of a leg. "branch": a tree-mode leg that starts on an earlier leg. */
+export type TerminalRef =
+  | { kind: "origin" }
+  | { kind: "return" }
+  | { kind: "branch" }
+  | { kind: "stop"; stopId: string };
+
+/** Equivalent metres; total = length + room + elbow + wall + beam + reuse. */
+export interface CostBreakdown {
+  total: number;
+  /** Path length, including the vertical risers. */
+  length: number;
+  /** Extra from tier multipliers above 1. */
+  room: number;
+  elbow: number;
+  wall: number;
+  beam: number;
+  /** Crossover and adjacency penalties from earlier legs. */
+  reuse: number;
+}
+
+export interface RoutingCounts {
+  elbows: number;
+  wallPenetrations: number;
+  beamPenetrations: number;
+  /** Crossings of earlier legs. */
+  crossings: number;
+}
+
+export interface RoutingLeg {
+  /** Position in the run, from 0. */
+  index: number;
+  from: TerminalRef;
+  to: TerminalRef;
+  status: "ok" | "failed";
+  /** Why the leg failed. */
+  message?: string;
+  /** Polyline from terminal to terminal, including the risers. Empty when the leg failed. */
+  path: Point3[];
+  length: number;
+  cost: CostBreakdown;
+  counts: RoutingCounts;
+  /** Prohibited Spaces opened for this leg because a stop is inside them. */
+  openedSpaceIds: Id64[];
+  /** Seconds. */
+  solveTime: number;
+}
+
+/** A straight run after merging collinear grid steps; becomes one Pipe or Duct. */
+export interface RoutingSegment {
+  legIndex: number;
+  kind: OutputKind;
+  start: Point3;
+  end: Point3;
+  length: number;
+  section: RoutingSection;
+}
+
+export interface RoutingFitting {
+  legIndex: number;
+  kind: "elbow" | "tee";
+  position: Point3;
+}
+
+export interface RoutingPenetration {
+  legIndex: number;
+  kind: "wall" | "beam";
+  /** The wall or beam crossed. */
+  elementId: Id64;
+  position: Point3;
+}
+
+export interface RoutingResponseWarning {
+  /** e.g. "stopInProhibitedSpace", "legUnreachable". */
+  code: string;
+  message: string;
+  stopId?: string;
+  legIndex?: number;
+  elementId?: Id64;
+}
+
+export interface RoutingResponse {
+  schemaVersion: "1.0";
+  units: "m";
+  /** ok: every leg routed. partial: some legs failed. failed: nothing routed (see error). */
+  status: "ok" | "partial" | "failed";
+  error?: string;
+  /** stopIds in visiting (loop) or connection (tree) order. */
+  stopOrder: string[];
+  legs: RoutingLeg[];
+  segments: RoutingSegment[];
+  fittings: RoutingFitting[];
+  penetrations: RoutingPenetration[];
+  /** Sums over the legs that routed. */
+  totals: { length: number; cost: CostBreakdown; counts: RoutingCounts; solveTime: number };
+  warnings: RoutingResponseWarning[];
+  /** Wall-clock seconds. */
+  timings: { costMatrix: number; legs: number; total: number };
 }

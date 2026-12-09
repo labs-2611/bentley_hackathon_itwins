@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:bhom-routing:routing-response",
+  "title": "RoutingResponse",
+  "description": "The result of one routing run. SI units throughout: coordinates and lengths in metres, costs in equivalent metres, times in seconds. Shared definitions come from the request schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "units", "status", "stopOrder", "legs", "segments", "fittings", "penetrations", "totals", "warnings", "timings"],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "units": { "const": "m" },
+    "status": { "enum": ["ok", "partial", "failed"], "description": "ok: every leg routed. partial: some legs failed; the ones that succeeded are returned. failed: nothing was routed (see error)." },
+    "error": { "type": "string", "description": "Why the whole run failed, e.g. an invalid request." },
+    "stopOrder": { "type": "array", "items": { "type": "string" }, "description": "stopIds in the order they are visited (loop) or connected (tree)." },
+    "legs": { "type": "array", "items": { "$ref": "#/$defs/Leg" } },
+    "segments": { "type": "array", "items": { "$ref": "#/$defs/Segment" }, "description": "Straight runs after merging collinear grid steps. Each becomes one Pipe or Duct." },
+    "fittings": { "type": "array", "items": { "$ref": "#/$defs/Fitting" } },
+    "penetrations": { "type": "array", "items": { "$ref": "#/$defs/Penetration" } },
+    "totals": { "$ref": "#/$defs/Totals" },
+    "warnings": { "type": "array", "items": { "$ref": "#/$defs/Warning" } },
+    "timings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["costMatrix", "legs", "total"],
+      "description": "Wall-clock times in seconds.",
+      "properties": {
+        "costMatrix": { "$ref": "#/$defs/Seconds" },
+        "legs": { "$ref": "#/$defs/Seconds" },
+        "total": { "$ref": "#/$defs/Seconds" }
+      }
+    }
+  },
+  "$defs": {
+    "Id64": { "$ref": "urn:bhom-routing:routing-request#/$defs/Id64" },
+    "Length": { "$ref": "urn:bhom-routing:routing-request#/$defs/Length" },
+    "Point3": { "$ref": "urn:bhom-routing:routing-request#/$defs/Point3" },
+    "Section": { "$ref": "urn:bhom-routing:routing-request#/$defs/Section" },
+    "Seconds": { "type": "number", "minimum": 0 },
+    "Count": { "type": "integer", "minimum": 0 },
+    "TerminalRef": {
+      "description": "One end of a leg. branch: a tree-mode leg that starts on an earlier leg (a tee at the first point of its path).",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "enum": ["origin", "return", "branch"] } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "stopId"],
+          "properties": { "kind": { "const": "stop" }, "stopId": { "type": "string", "minLength": 1 } }
+        }
+      ]
+    },
+    "CostBreakdown": {
+      "description": "Equivalent metres. total = length + room + elbow + wall + beam + reuse. Recomputed from the path, never from BHoM's ShortestPathResult.Cost.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "length", "room", "elbow", "wall", "beam", "reuse"],
+      "properties": {
+        "total": { "$ref": "#/$defs/Length" },
+        "length": { "$ref": "#/$defs/Length", "description": "Path length, including the vertical risers." },
+        "room": { "$ref": "#/$defs/Length", "description": "Extra from tier multipliers above 1." },
+        "elbow": { "$ref": "#/$defs/Length" },
+        "wall": { "$ref": "#/$defs/Length" },
+        "beam": { "$ref": "#/$defs/Length" },
+        "reuse": { "$ref": "#/$defs/Length", "description": "Crossover and adjacency penalties from earlier legs." }
+      }
+    },
+    "Counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["elbows", "wallPenetrations", "beamPenetrations", "crossings"],
+      "properties": {
+        "elbows": { "$ref": "#/$defs/Count" },
+        "wallPenetrations": { "$ref": "#/$defs/Count" },
+        "beamPenetrations": { "$ref": "#/$defs/Count" },
+        "crossings": { "$ref": "#/$defs/Count", "description": "Crossings of earlier legs." }
+      }
+    },
+    "Leg": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "from", "to", "status", "path", "length", "cost", "counts", "openedSpaceIds", "solveTime"],
+      "properties": {
+        "index": { "$ref": "#/$defs/Count", "description": "Position in the run, from 0." },
+        "from": { "$ref": "#/$defs/TerminalRef" },
+        "to": { "$ref": "#/$defs/TerminalRef" },
+        "status": { "enum": ["ok", "failed"] },
+        "message": { "type": "string", "description": "Why the leg failed." },
+        "path": { "type": "array", "items": { "$ref": "#/$defs/Point3" }, "description": "Polyline from terminal to terminal, including the vertical risers. Empty when the leg failed." },
+        "length": { "$ref": "#/$defs/Length" },
+        "cost": { "$ref": "#/$defs/CostBreakdown" },
+        "counts": { "$ref": "#/$defs/Counts" },
+        "openedSpaceIds": { "type": "array", "items": { "$ref": "#/$defs/Id64" }, "description": "Prohibited Spaces opened for this leg because a stop is inside them." },
+        "solveTime": { "$ref": "#/$defs/Seconds" }
+      }
+    },
+    "Segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["legIndex", "kind", "start", "end", "length", "section"],
+      "properties": {
+        "legIndex": { "$ref": "#/$defs/Count" },
+        "kind": { "enum": ["pipe", "duct"] },
+        "start": { "$ref": "#/$defs/Point3" },
+        "end": { "$ref": "#/$defs/Point3" },
+        "length": { "$ref": "#/$defs/Length" },
+        "section": { "$ref": "#/$defs/Section" }
+      }
+    },
+    "Fitting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["legIndex", "kind", "position"],
+      "properties": {
+        "legIndex": { "$ref": "#/$defs/Count" },
+        "kind": { "enum": ["elbow", "tee"] },
+        "position": { "$ref": "#/$defs/Point3" }
+      }
+    },
+    "Penetration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["legIndex", "kind", "elementId", "position"],
+      "properties": {
+        "legIndex": { "$ref": "#/$defs/Count" },
+        "kind": { "enum": ["wall", "beam"] },
+        "elementId": { "$ref": "#/$defs/Id64", "description": "The wall or beam crossed." },
+        "position": { "$ref": "#/$defs/Point3" }
+      }
+    },
+    "Totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["length", "cost", "counts", "solveTime"],
+      "description": "Sums over the legs that routed.",
+      "properties": {
+        "length": { "$ref": "#/$defs/Length" },
+        "cost": { "$ref": "#/$defs/CostBreakdown" },
+        "counts": { "$ref": "#/$defs/Counts" },
+        "solveTime": { "$ref": "#/$defs/Seconds" }
+      }
+    },
+    "Warning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "string", "description": "e.g. stopInProhibitedSpace, legUnreachable." },
+        "message": { "type": "string" },
+        "stopId": { "type": "string" },
+        "legIndex": { "$ref": "#/$defs/Count" },
+        "elementId": { "$ref": "#/$defs/Id64" }
+      }
+    }
+  }
+}
