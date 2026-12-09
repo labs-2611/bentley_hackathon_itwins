@@ -294,6 +294,8 @@ Penalty names in this section map to the contract's `penalties` fields: `wallPen
    - Edges touching the origin's or return's Space are exempt. The spur and the marker links are not grid edges, so they are never affected.
    - When the plant room is reached through a single grid point, the return leg pays one crossover to step onto it.
 4. **Stitch** the legs into one loop. An elbow is counted where the duct turns into and out of each stop.
+   - `Compute.Route(request)` runs the whole loop and returns the `RoutingResponse`. Each leg is its own polyline from marker to marker, risers included, as in the response example. Every bend in it is an elbow fitting, so a stop's two risers each give one per leg.
+   - `penetrations` are the wall and beam crossings of each leg, in path order. The reader's `stopInProhibitedSpace` warnings are replaced by the router's own, which name the spur legs; other reader warnings pass through.
 5. **Stops in no-go rooms (the spur).** A sprinkler may be needed in a room that ducts must not pass through. The room is **not opened**. Instead the stop reaches the grid by a **spur**: a single straight line of nodes from the stop to the closest point on the room's boundary (BHoM Geometry_Engine `ClosestPoint`, per footprint edge).
    - Only boundary edges that adjoin a routable Space with grid nodes count. The test is a probe half a grid spacing outside the edge's midpoint normal; footprints are counter-clockwise. So a spur never heads for an outer wall.
    - Spur nodes are at most one grid spacing apart. The spur is costed at the `low` multiplier plus any wall or beam it crosses, and its end links to the corner grid nodes of its cell in the neighbouring Space.
@@ -306,6 +308,8 @@ Penalty names in this section map to the contract's `penalties` fields: `wallPen
      - S3: about 4.94 m south to y = 26 (North cross corridor)
    - A stop in a prohibited room with no routable neighbour cannot be linked, and its legs fail.
 6. **Failures** are reported per leg, e.g. "Stop 4 is unreachable: Space 'Server Room' is enclosed by Prohibited spaces". The run returns the legs that did succeed.
+   - A failed leg has `status: failed`, its `message` and an empty path. A `legUnreachable` warning names the leg. The run is `partial`, or `failed` when no leg routed. The totals count only the legs that routed.
+   - Tree mode and a request with no stops fail with an `error`.
 
 **Tree mode (option, same machinery).** Real supply ductwork is usually a branching tree, not a loop. To build one, start with the Source and repeatedly connect the cheapest unconnected stop to **any node already in the tree**. That uses one search from a virtual start node joined to every tree node at zero cost. The output is the branches plus tee-fitting locations. It costs little to add once loop mode works, and it lets User C compare loop and tree options.
 
@@ -543,7 +547,10 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
   - Chunk 8, occupancy rules — done.
     - `Occupancy`, `Create.Occupancy`, `Modify.Occupy`, `Query.OccupancyCost` and `Query.IsCrossover`. `ToBHoMGraph` and `RouteLeg` take the occupancy, and `LegRoute.Crossovers` counts the crossings.
     - Tested: no run along an occupied row; a crossing costs the crossover once; adjacency on a 0.5 m grid; a crossing leg; and a return leg that runs in the other lane and gets back into a one-point plant room only through the exemption.
-  - To do, one reviewable chunk each: 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
+  - Chunk 9, loop router — done.
+    - `Compute.Route(request)` produces the response's stop order, legs, fittings, penetrations, warnings, totals and timings.
+    - Tested on a two-stop corridor loop (order, leg ends, totals = sum of the legs, one fitting per elbow), a stop in a prohibited lab (spur on both legs, one warning), an isolated stop (`partial`, two `legUnreachable` warnings), and tree mode and no stops (`failed`).
+  - To do, one reviewable chunk each: 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
 
 **Phase 3: Studio app.**
 - **Backend:**
