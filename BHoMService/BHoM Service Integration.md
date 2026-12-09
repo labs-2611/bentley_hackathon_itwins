@@ -274,8 +274,10 @@ Penalty names in this section map to the contract's `penalties` fields: `wallPen
 | `sequence` | integer (optional, not in the test file) | Fixes the visit order when given. Otherwise the helper picks the order |
 
 **Algorithm (loop mode, which is what the brief describes):**
-1. **Cost matrix.** For every pair of terminals (Source, Return and k Stops), run a leg search on the **plain grid (not direction-expanded)**. That's (k+2)(k+1)/2 searches: **91 for the test file's 12 stops**. The plain grid has 4× fewer nodes, so it's much faster, and it's accurate enough for choosing an order.
-2. **Order the stops.** Use `Sequence` if every stop has one. Otherwise solve the open tour Source → all stops → Return: exactly (Held–Karp) for up to about **15** stops, or nearest-neighbour plus 2-opt beyond that. 12 stops is about 0.6 million steps.
+1. **Cost matrix.** For every pair of terminals (Source, Return and k Stops), run a leg search on the **plain grid (not direction-expanded)**. That's (k+2)(k+1)/2 searches. The plain grid has 4× fewer nodes, so it's much faster, and it's accurate enough for choosing an order.
+   - Without a return marker the return is the origin, so its row is copied: (k+1)k/2 searches, **78 for the test file's 12 stops**. They take about 0.4 s on the 2 m grid.
+   - `Compute.CostMatrix(model, origin, stops, return)` gives a `CostMatrix` (origin, stops, return), holding each pair's search cost with no risers or elbows. An unreachable pair is `PositiveInfinity`.
+2. **Order the stops.** Use `Sequence` if every stop has one. Otherwise solve the open tour Source → all stops → Return: exactly (Held–Karp) for up to **15** stops, or nearest-neighbour plus 2-opt beyond that. 12 stops is about 0.6 million steps. `Compute.TourOrder(matrix)` does this. An unreachable pair counts as 10⁶ m, so the reachable stops are still ordered well and the failing legs are reported when they are routed.
 3. **Route the legs** in that order on the **direction-expanded grid** with BHoM A*, so the final ducts include elbow costs. After each leg, its points are marked as occupied. The next leg's graph treats them as follows. Note that the weight goes **up**, not down: a low weight would pull the next leg onto the existing duct.
 
    | Situation | Rule | Why |
@@ -529,7 +531,11 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
     - BHoM's search returns a path to the closest node it reached when the end is unreachable, so a leg routes only when the path ends at the end marker. Otherwise it fails with a message.
     - The reported cost follows the response example: `Length` includes the risers, and every bend in the 3D path, risers included, is an elbow. `SearchCost` keeps the search's own sum.
     - Tested on a straight corridor, a detour around a prohibited room, wall-versus-doorway (elbow 2 goes through the wall, elbow 0 through the door), a corridor preferred over a High room, unreachable ends, and A* = Dijkstra from the riser to S1.
-  - To do, one reviewable chunk each: 7 CostMatrix and TourOrder, 8 occupancy rules, 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
+  - Chunk 7, cost matrix and stop order — done.
+    - `CostMatrix`, `Compute.CostMatrix`, `Compute.TourOrder` and `Compute.TourCost`.
+    - Tested on three stops along a corridor, `sequence`, Held–Karp against every permutation of 7 random stops, 2-opt on 20 stops along a line, an unreachable stop, and the `arc-request.json` matrix on the 2 m grid (all finite and symmetric).
+    - On `arc-request.json` the order is S8 S9 S7 S5 S6 S12 S11 S4 S10 S2 S1 S3, with a matrix tour cost of 461.7.
+  - To do, one reviewable chunk each: 8 occupancy rules, 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
 
 **Phase 3: Studio app.**
 - **Backend:**
