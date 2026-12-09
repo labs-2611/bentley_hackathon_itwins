@@ -256,9 +256,9 @@ Penalty names in this section map to the contract's `penalties` fields: `wallPen
    - `RoutingGraph.Costs` holds each Relation's `CostBreakdown`, whose `Total` equals its length × `Weight`. `Query.PathCost(graph, result.Relations)` sums a path part by part, so `ShortestPathResult.Cost` is never used.
    - The graph is rebuilt for each search. Occupancy (chunk 8) and terminals (chunk 5) are added when a leg's graph is built.
 5. **Fixed penalties become weights.** BHoM A* works out cost only as `length × weight`, so every fixed penalty is folded into the edge weight: `weight = roomMultiplier + (wall + beam + elbow + crossover penalties) / edgeLength`. That keeps weight ≥ 1 and the A* heuristic valid. In code this is `Query.Weight(cost)` = `Total / Length`, with every part already in the edge's `CostBreakdown`.
-6. **Markers become terminals.** Each marker becomes its own node at its exact XY position (at routing height), taken from its PipingPort (see "Reading rules"). In the turn-aware graph it joins every direction copy of its neighbour points. It links to the nearest valid grid points **in the same Space** (up to 4), at cost `distance × room multiplier`. The pipe or duct therefore ends exactly where User A wants it to plug in. The vertical segment from the marker's real height (e.g. 1.0 m at the riser) to the routing height is added as a straight riser segment in the output.
+6. **Markers become terminals.** Each marker becomes its own node at its exact XY position (at routing height), taken from its PipingPort (see "Reading rules"). In the turn-aware graph it joins every direction copy of its neighbour points. It links to the grid nodes at the corners of its grid cell **in the same Space** (up to 4; only one when it sits on a grid point; the nearest node when the cell has none), at cost `distance × room multiplier`. So no link jumps over a grid point or cuts across more than its own cell. The pipe or duct therefore ends exactly where User A wants it to plug in. The vertical segment from the marker's real height (e.g. 1.0 m at the riser) to the routing height is added as a straight riser segment in the output.
    - `Modify.AddTerminal(graph, terminal, isStart)` adds the marker to a search's `RoutingGraph` (`TerminalNode`). Links are directed: they leave a start and reach an end. Each link's cost is its length × the grid node's multiplier, plus any wall or beam it crosses (`Query.SegmentCost`).
-   - Links run straight to the nearest grid nodes, so the first and last piece of a leg can be diagonal, up to about 0.7 m on the 1 m grid.
+   - Links run straight to those nodes, so the first and last piece of a leg can be diagonal within the marker's grid cell.
 
 ## Multi-stop routing (plant room → stops → plant room)
 
@@ -289,7 +289,7 @@ Penalty names in this section map to the contract's `penalties` fields: `wallPen
 4. **Stitch** the legs into one loop. An elbow is counted where the duct turns into and out of each stop.
 5. **Stops in no-go rooms (the spur).** A sprinkler may be needed in a room that ducts must not pass through. The room is **not opened**. Instead the stop reaches the grid by a **spur**: a single straight line of nodes from the stop to the closest point on the room's boundary (BHoM Geometry_Engine `ClosestPoint`, per footprint edge).
    - Only boundary edges that adjoin a routable Space with grid nodes count. The test is a probe half a grid spacing outside the edge's midpoint normal; footprints are counter-clockwise. So a spur never heads for an outer wall.
-   - Spur nodes are at most one grid spacing apart. The spur is costed at the `low` multiplier plus any wall or beam it crosses, and its end links to the nearest grid nodes (up to 4) in the neighbouring Space.
+   - Spur nodes are at most one grid spacing apart. The spur is costed at the `low` multiplier plus any wall or beam it crosses, and its end links to the corner grid nodes of its cell in the neighbouring Space.
    - A crossing at a segment's start is not counted, so the wall on the boundary is counted once, whichever way the leg runs.
    - Both legs that touch the stop use the same spur. The spur is **exempt from the occupancy rules** (chunk 8), so in loop mode the leg in and the leg out both run along it, and `segments` shows two overlapping pipes there.
    - Each such leg lists the room in `openedSpaceIds`, and the response warns `stopInProhibitedSpace`. The cost matrix uses the same spur for any pair involving the stop.
@@ -524,7 +524,12 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
     - `TerminalNode`, `Modify.AddTerminal` and `Modify.AddRelation`; `Query.Crossings` / `Query.SegmentCost` for any segment; `Query.SpaceIndex` and `Query.Multiplier`. The PenaltyModel now keeps the wall and beam centrelines.
     - Tested on links to the four nearest nodes in the same Space, A* terminal to terminal against the reference, and a spur to a corridor that counts the wall once in either direction.
     - Also tested: a spur that avoids the outer wall, a room with no routable neighbour, and S1, S2 and S3 on `arc-request.json`.
-  - To do, one reviewable chunk each: 6 LegRouter, 7 CostMatrix and TourOrder, 8 occupancy rules, 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
+  - Chunk 6, leg router — done.
+    - `Compute.RouteLeg(model, from, to, turnExpanded, algorithm)` returns a `LegRoute`. It builds the leg's graph, adds both markers, and runs BHoM A* or Dijkstra.
+    - BHoM's search returns a path to the closest node it reached when the end is unreachable, so a leg routes only when the path ends at the end marker. Otherwise it fails with a message.
+    - The reported cost follows the response example: `Length` includes the risers, and every bend in the 3D path, risers included, is an elbow. `SearchCost` keeps the search's own sum.
+    - Tested on a straight corridor, a detour around a prohibited room, wall-versus-doorway (elbow 2 goes through the wall, elbow 0 through the door), a corridor preferred over a High room, unreachable ends, and A* = Dijkstra from the riser to S1.
+  - To do, one reviewable chunk each: 7 CostMatrix and TourOrder, 8 occupancy rules, 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
 
 **Phase 3: Studio app.**
 - **Backend:**
