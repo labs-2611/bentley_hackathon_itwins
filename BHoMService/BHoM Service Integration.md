@@ -227,10 +227,13 @@ These rules are the `spaces.tierRules` in `routing.config.json`, tried in order,
 
 Penalty names in this section map to the contract's `penalties` fields: `wallPenetrationPenalty` is `wallPenetration`, `beamPenetrationPenalty` is `beamPenetration`, `elbowPenalty` is `elbow`, `crossoverPenalty` is `crossover`.
 
-1. **Base grid (`RoutingGrid`)**, built once per request.
+1. **Base grid (`GridModel`, `BH.oM.Routing`)**, built by `Create.GridModel(request, spacing)` once per spacing: the matrix spacing and the leg spacing. The contract already uses the name `RoutingGrid` for the grid settings.
    - A square grid at `spacing` over the floor's extent, at elevation `z = routingHeight`. **The default for the test case is 1.0 m, offset by half a spacing** (points at x = 0.5, 1.5, …), so points sit inside spaces rather than on their edges, and walls and beams fall cleanly between points. That's about 2,300 points, or about 9,000 in the turn-aware version.
-   - **Columns are no-go.** Points within a column footprint plus `columnClearance` (default 0.15 m) are never created. Points outside every Space, or in a `Prohibited` Space, aren't created either, apart from the stop exception below.
-   - Each point records its Space, that Space's tier and multiplier, and an occupancy flag (which leg uses it, if any). Each edge records whether it crosses a wall or beam.
+   - **Columns are no-go.** Points within a column footprint plus `columnClearance` (default 0.15 m) are never nodes. Only columns whose `zMin`–`zMax` contains the routing height count. Points outside every Space, or in a `Prohibited` Space, aren't nodes either, apart from the stop exception below.
+   - Each point records its Space (`SpaceIndex`, or -1 outside every Space, kept even when the point isn't a node) and whether it is a node (`IsNode`). The tier comes from the Space. Spaces are tested in plan only.
+   - A point strictly inside a Space belongs to it. A point on a shared edge (possible only without the half-spacing offset) belongs to a routable Space in preference to a prohibited one. Containment and distance use BHoM's `IsContaining(Polyline, …)` and `Distance(Point, Polyline)`.
+   - On `arc-request.json` the 1 m grid has 60 × 38 points and 1,822 nodes; the 2 m grid has 30 × 19 points and 471 nodes. At these spacings no point falls within a column's clearance, and only the three prohibited Spaces remove nodes. Building the 1 m grid takes about 0.2 s.
+   - Later chunks add the multiplier (PenaltyModel), each edge's wall and beam crossings, and the occupancy flags.
    - It is stored in our own compact arrays, not as a BHoM `Graph`. Each search gets a **BHoM `Graph` built from it** (`ToBHoMGraph(grid, filter, turnExpanded)`), which makes per-leg changes cheap (opening a room, occupancy rules) while BHoM stays the solver.
 2. **Room tiers to weight multipliers.** All are user inputs; these are the defaults:
 
@@ -494,7 +497,8 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
   - Chunk 1a, skeleton — done. `Routing.Engine` (empty, references BHoM), `Routing.Helper` (placeholder `Main`) and `Routing.Tests`, which loads the BHoM assemblies and finds the contract files.
   - Chunk 1b, request records — done. `arc-request.json` and `contract/routing-request.example.json` round-trip through `RoutingRequest` unchanged; an unknown property or units other than metres give null.
   - Chunk 1c, response records — done. `contract/routing-response.example.json` round-trips through `RoutingResponse` unchanged, and an unknown property gives null.
-  - To do, one reviewable chunk each: 2 RoutingGrid, 3 PenaltyModel, 4 ToBHoMGraph and TurnExpansion, 5 terminals and the no-route stop spur, 6 LegRouter, 7 CostMatrix and TourOrder, 8 occupancy rules, 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
+  - Chunk 2, routing grid — done. `GridModel`, `Create.GridModel`, `Query.Position` and `Convert.ToPolyline`, tested on small layouts (offset, edges, prohibited Space, column clearance and height) and on `arc-request.json`.
+  - To do, one reviewable chunk each: 3 PenaltyModel, 4 ToBHoMGraph and TurnExpansion, 5 terminals and the no-route stop spur, 6 LegRouter, 7 CostMatrix and TourOrder, 8 occupancy rules, 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
 
 **Phase 3: Studio app.**
 - **Backend:**
