@@ -11,7 +11,7 @@ The aim is a working **hackathon demo**: one floor and one service run. The run 
 
 **Test case:** the live iModel **"Arc Drawing - BHoM routing"** in the iTwin "Test", which User A edits directly. It was created from `Arch/Arc Drawing.bim`, User A's "Fire protection routing sample" with 12 routing stops. Offline tests use a local snapshot of it (see "Test case" below). The `.bim` copy is no longer the test case.
 
-**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2 is done: `Routing.Helper` routes `test-data/arc-request.json` in loop mode, visiting all 12 stops and returning to the riser, and the app's `build:helper` and `HelperClient` now use it (see "Phases → Phase 2"). Phase 3, the Studio app, is next.
+**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2 is done: `Routing.Helper` routes `test-data/arc-request.json` in loop mode, visiting all 12 stops and returning to the riser, and the app's `build:helper` and `HelperClient` now use it (see "Phases → Phase 2"). Phase 3, the Studio app, is next: its chunks and the decisions taken at the end of Phase 2 are under "Phases → Phase 3".
 
 Decisions so far:
 - BHoM runs in a **local .NET helper process** that **ships inside the Studio app**. BHoM comes from **NuGet**, not from `C:\ProgramData\BHoM`.
@@ -259,6 +259,10 @@ Penalty names in this section map to the contract's `penalties` fields: `wallPen
 6. **Markers become terminals.** Each marker becomes its own node at its exact XY position (at routing height), taken from its PipingPort (see "Reading rules"). In the turn-aware graph it joins every direction copy of its neighbour points. It links to the grid nodes at the corners of its grid cell **in the same Space** (up to 4; only one when it sits on a grid point; the nearest node when the cell has none), at cost `distance × room multiplier`. So no link jumps over a grid point or cuts across more than its own cell. The pipe or duct therefore ends exactly where User A wants it to plug in. The vertical segment from the marker's real height (e.g. 1.0 m at the riser) to the routing height is added as a straight riser segment in the output.
    - `Modify.AddTerminal(graph, terminal, isStart)` adds the marker to a search's `RoutingGraph` (`TerminalNode`). Links are directed: they leave a start and reach an end. Each link's cost is its length × the grid node's multiplier, plus any wall or beam it crosses (`Query.SegmentCost`).
    - Links run straight to those nodes, so the first and last piece of a leg can be diagonal within the marker's grid cell.
+   - **Decision: no diagonals** (Phase 3, chunk 3.1). Keep the routing simple and every pipe or duct square to the grid:
+     - A link from a marker to a corner node is L-shaped: two straight, axis-aligned pieces through a bend node, offered in both orders (x first, y first). A marker in line with a node needs no bend.
+     - In the turn-expanded graph a link reaches only the direction copy it arrives in (4k + d), and the bend costs `elbow`, so the search counts the extra elbows.
+     - The spur also runs axis-aligned: from the stop, straight along +x, −x, +y or −y to the first boundary edge that adjoins a routable Space with grid nodes, taking the shortest. For the test case's rectangular rooms this is the same as today's perpendicular `ClosestPoint` spur.
 
 ## Multi-stop routing (plant room → stops → plant room)
 
@@ -298,7 +302,7 @@ Penalty names in this section map to the contract's `penalties` fields: `wallPen
    - `penetrations` are the wall and beam crossings of each leg, in path order. The reader's `stopInProhibitedSpace` warnings are replaced by the router's own, which name the spur legs; other reader warnings pass through.
 5. **Stops in no-go rooms (the spur).** A sprinkler may be needed in a room that ducts must not pass through. The room is **not opened**. Instead the stop reaches the grid by a **spur**: a single straight line of nodes from the stop to the closest point on the room's boundary (BHoM Geometry_Engine `ClosestPoint`, per footprint edge).
    - Only boundary edges that adjoin a routable Space with grid nodes count. The test is a probe half a grid spacing outside the edge's midpoint normal; footprints are counter-clockwise. So a spur never heads for an outer wall.
-   - Spur nodes are at most one grid spacing apart. The spur is costed at the `low` multiplier plus any wall or beam it crosses, and its end links to the corner grid nodes of its cell in the neighbouring Space.
+   - Spur nodes are at most one grid spacing apart. The spur is costed at the `low` multiplier plus any wall or beam it crosses, and its end links to the corner grid nodes of its cell in the neighbouring Space (L-shaped from Phase 3, chunk 3.1).
    - A crossing at a segment's start is not counted, so the wall on the boundary is counted once, whichever way the leg runs.
    - Both legs that touch the stop use the same spur. The spur is **exempt from the occupancy rules** (chunk 8), so in loop mode the leg in and the leg out both run along it, and `segments` shows two overlapping pipes there.
    - Each such leg lists the room in `openedSpaceIds`, and the response warns `stopInProhibitedSpace`. The cost matrix uses the same spur for any pair involving the stop.
@@ -323,7 +327,7 @@ Penalty names in this section map to the contract's `penalties` fields: `wallPen
   | matrix on plain 1 m (optional setting) | 91 | ≈ 14 s |
   | final legs on turn-expanded 1 m | 13 | ≤ 1.9 s each, ≤ 25 s in total |
 
-  Real legs are shorter, and removed nodes (walls, columns, prohibited rooms) shrink the graph, so expect less. The panel shows per-leg progress.
+  Real legs are shorter, and removed nodes (walls, columns, prohibited rooms) shrink the graph, so expect less. The panel shows a progress bar over the matrix searches and the legs.
 - A 0.5 m grid on the 60 × 38 m sample would be about 37,000 turn-aware nodes. The timings above grow about 10× for every 4× more nodes, which suggests about 20 s per worst-case leg, or several minutes for a full run. So it isn't a default.
 - **Our own heap-based A* isn't needed for the demo.** It stays a stretch goal for the cost matrix only. Spike C's reference Dijkstra now lives in `Routing.Engine` as `Compute.ReferenceShortestPathCost`, and tests use it to check BHoM's paths are optimal. On the test case's 2 m grid, plain and turn-expanded, BHoM A*'s recomputed cost from Plant / riser to the Meeting suite equals the reference optimum.
 
@@ -574,27 +578,65 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
     - The jest helper tests moved to `helperClient.test.ts`. They ping the published helper (BHoM loads from its own folder), recover after a failed spawn, and route `arc-request.json` through `HelperClient` into a response that ajv validates against the response schema: status ok, 12 stops, 13 legs, three spur warnings.
   - TreeRouter only on request.
 
-**Phase 3: Studio app.**
+**Phase 3: Studio app.** The router runs from the viewer app we already have: the user clicks a button to run it.
+- **Decisions (end of Phase 2):**
+  - **Run from the viewer app with a button.** `RoutingWidget.tsx` replaces Phase 0's `RoutingSpikeWidget.tsx` on the same frontstage.
+  - **Timeouts.** The backend pings the helper when it activates, to pay the 15–20 s cold start before the first run, with a 120 s timeout. The first `route` request also gets 120 s. With progress messages (below), the timeout restarts on every message, so a long run doesn't time out while it is still making progress.
+  - **Progress bar.** The helper sends progress lines while it routes, and the panel shows a progress bar: cost matrix searches, then legs (78 + 13 = 91 steps on the test case), labelled e.g. "Cost matrix 40 / 78" and "Leg 5 / 13". It uses the HTML `<progress>` element, so no new dependency.
+  - **Duplicate pieces are fine.** At each stop the riser appears in both legs, and a spur is run twice. We are demoing duct placement on the optimal route, not a detailed design, so the writer places every segment as returned.
+  - **No diagonals.** Marker links and spurs are axis-aligned (see "Routing model", step 6).
+  - **Licence notice.** Add `assets/helper/THIRD-PARTY-NOTICES.txt` (BHoM, LGPL-3.0) before the ZIP is shared.
+  - **Commits.** The user makes every commit. Each chunk ends with a hand-off: files, verify commands, plan updates, a commit message file and the `git add` command.
+- **Helper protocol for progress.** While a `route` request runs, the helper writes `{"id", "progress": {"stage": "matrix" | "legs", "done", "total"}}` lines before the final `{"id", "ok", "response"}`. `Compute.Route` takes an optional progress callback. `HelperClient.request` takes an `onProgress` callback: lines with `progress` go to it, and the reply with `ok` resolves the request.
 - **Backend:**
   - reader (done in Phase 1): call `buildRoutingRequest` on the active briefcase with the panel's settings. Real polygon extraction is a stretch goal.
-  - `helperClient` (exists from Phase 0): add restart-on-crash and a `route` request with per-leg progress messages, on top of the existing spawn, id matching and timeout.
+  - `helperClient` (exists from Phase 0): add restart-on-crash, progress lines and the timeouts above, on top of the existing spawn, id matching and timeout.
   - `ductWriter`:
-    - per merged segment, a `Box` (rectangular) or `Cone` (round) from `@itwin/core-geometry`
+    - per segment, a `Box` (rectangular) or `Cone` (round) from `@itwin/core-geometry`
     - written into the "MEP Routing" model, with route metadata (service, leg, order, costs) in `jsonProperties` and `UserLabel`
+    - a new run of the same system replaces the ducts the last run placed and hasn't pushed
     - uses the Phase 0 write path: shared locks, then one `withEditTxn` per committed option
     - on "Arc Drawing - BHoM routing", deletes the two Phase 0 "Spike B test box" elements (`[2-4]`, `[2-5]`) the first time it writes
   - push: `pushPendingChanges` from Phase 0 (`BriefcaseDb.pushChanges` with Studio's sign-in)
-  - IPC: extend `common/RoutingIpc.ts` and the backend `IpcHandler`. Remove the spike methods.
+  - IPC: extend `common/RoutingIpc.ts` and the backend `IpcHandler` with `route(settings)`, and send progress from the backend to the frontend (`IpcHost.send` → `IpcApp.addListener` on an app channel). Remove the spike methods. Until then, the Phase 0 widget's "Run helper" button gets an error from the new helper, which needs a `request`.
 - **Frontend widget** (`RoutingWidget.tsx` replaces Phase 0's `RoutingSpikeWidget.tsx`, registered the same way on the viewer frontstage):
-  - pick the service type, mode (loop or tree), algorithm, grid spacings (defaults: 2 m for the matrix, 1 m for the legs), penalties and duct size
-  - Run, with progress per leg
+  - pick the service type, algorithm, grid spacings (defaults: 2 m for the matrix, 1 m for the legs), penalties and duct size. Mode is loop only until TreeRouter is asked for.
+  - Run, with the progress bar
   - results table (order, per-leg and total length and costs, elbows, penetrations, warnings, time)
   - viewer decorators: grid, numbered stops, path
   - "Commit option": write the ducts, save, push from our backend, then name the version
+- **Chunks**, each small and reviewable, committed by the user:
+  1. **3.1 Orthogonal marker links and spurs** (C#): L-shaped links through a bend node, the arrival-direction copy only, the bend costed as an elbow; axis-aligned spurs. Update the terminal and leg tests, and rerun the `arc-request.json` smoke test.
+  2. **3.2 Progress and timeouts**: progress callback in `Compute.Route`, progress lines from `--serve`, `HelperClient` `onProgress` with the timeout restarting on each line, restart-on-crash, the warm-up ping at activation and 120 s for the first route.
+  3. **3.3 Backend `route`**: `RoutingIpc.route(settings)` reads the active briefcase with `buildRoutingRequest`, sends it to the helper and returns the response, pushing progress to the frontend. Jest on a temp copy of the live snapshot with the published helper.
+  4. **3.4 `RoutingWidget`**: settings, Run, progress bar, results table and warnings. Replaces `RoutingSpikeWidget` and removes the spike IPC methods.
+  5. **3.5 Viewer decorators**: the path per leg, numbered stops, and optionally the grid.
+  6. **3.6 `ductWriter`**: segments to `Cone`s or `Box`es in the "MEP Routing" model, replacing the last unpushed run; deletes the Spike B boxes once. Jest on a temp copy.
+  7. **3.7 Commit option**: save, push and name the version from the widget.
+  8. **3.8 Packaging**: `assets/helper/THIRD-PARTY-NOTICES.txt`, `pnpm package`, and a check that the ZIP holds the helper and the notice.
+  9. **3.9 Stretch: auto-route on model changes** (below).
+- **Stretch: auto-route on model changes.** A user changes the room layout or the room classification in the iModel, and the app reroutes by itself.
+  - An "Auto-route" toggle in the widget, off by default.
+  - The backend listens for changes to the active briefcase: local transactions (`TxnManager` events such as `onCommitted` and `onChangesApplied`) and pulled changesets. Confirm the exact events in `@itwin/core-backend` 5.15 at the start of the chunk.
+  - Each change restarts a 120 s timer. When 120 s pass with no change, the backend re-reads the `RoutingRequest`. If it differs from the last run's request (ignoring `source`), it routes again and the widget refreshes the results, the decorators and the progress bar. Comparing requests, rather than filtering change events, also means our own duct writes never trigger a run, and changes that don't touch routing (e.g. a label) are ignored.
+  - It catches changes to Spaces (footprint, tier from the `ArcRouting` aspect), Walls, Beams, Columns and the markers, because they all feed the request.
+  - An automatic run refreshes the preview only. Writing ducts and pushing stay buttons, so the model is never changed behind the user's back. If you'd rather auto-run also place the ducts, that's a small switch on top.
+  - A run already in progress isn't interrupted. A change during a run restarts the timer, and the next run starts after it.
 
 **Phase 4: handoff to User C.**
 - Each option is a changeset plus a **Named Version** in User B's iModel, which is a copy of A's made with iModels API `fromiModelVersion`. Record which version of A it came from.
 - Agree with User C on the per-option metadata they'll compare.
+
+**Next steps carried from Phase 2:**
+- The reader's `stopInProhibitedSpace` message still says "the router must open it". Reword it for the spur in `backend/routingRequest.ts`, and regenerate `test-data/arc-request.json` with `tools/dump-request` (this needs the `test-data/Arc Drawing - live.bim` snapshot).
+- Helper cold start of about 18 s, mostly loading BHoM: measure where it goes; try loading only the assemblies routing needs, and a ReadyToRun publish.
+- Grid and terminal speed: cache Space bounds before BHoM `IsContaining`; `AddTerminal` scans every grid point to find a cell's corners, which could be computed directly.
+- Move `Routing.Engine` to netstandard2.0, as BHoM toolkits are, before it moves into a BHoM Toolkit.
+- Check the local BHoM_Engine clone used to look up methods against the NuGet `10.0.0-alpha.5.0` build, and move to BHoM `10.0.0` once it's released.
+- Without the half-spacing offset, grid points can sit inside a wall's thickness or edges can run along a centreline. The default offset avoids both; handle them if the offset is ever turned off.
+- jest sometimes prints "a worker process has failed to exit gracefully". The tests pass; find the open handle.
+- Raise the `ShortestPathResult.Cost` bug on BHoM_Engine (also under "Open items").
+- TreeRouter, only on request.
 
 **Stretch goals:**
 - several services routed one after another (HVAC, then sprinklers), with each run penalising the nodes earlier runs used
@@ -629,5 +671,7 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
    - Check the route uses the corridors and passages rather than cutting through `route` rooms, enters the Meeting suite only to reach its stop, and never passes through a column.
    - Raise `penalties.elbow` and check the number of elbows falls.
    - Raise `penalties.beamPenetration` and check the number of beam crossings falls. On "Arc Drawing - BHoM routing" it stays at 18, the layout's minimum (see Phase 2, chunk 10), so check it on a layout with a way round a beam.
-   - Switch to tree mode and compare total length.
+   - Watch the progress bar run through the cost matrix and the legs.
+   - Tree mode: only once TreeRouter is asked for.
+   - Stretch: with Auto-route on, change a Space's classification, wait 120 s, and check the route updates on its own.
 6. Commit an option, push it, and confirm the changeset and Named Version appear on the iModel (portal or `GET /imodels/{id}/changesets`). Reopen it in Curtis and confirm the ducts show in the "MEP Routing" model.
