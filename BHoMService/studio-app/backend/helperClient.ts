@@ -17,8 +17,9 @@ export class HelperClient {
   public spawnMs = 0;
 
   public static async locate(): Promise<string> {
-    // resolveAssetPath maps "assets/..." to "<app>/dist/assets/...", for local and installed apps alike.
-    const candidate = StudioHost.resolveAssetPath(HELPER_RELATIVE);
+    // resolveAssetPath maps "assets/..." to "<app>/dist/assets/...". For a local app in Curtis it returns a path relative
+    // to the process's working folder, so make it absolute: spawn resolves a relative command against its own cwd option.
+    const candidate = path.resolve(StudioHost.resolveAssetPath(HELPER_RELATIVE));
     if (fs.existsSync(candidate))
       return candidate;
 
@@ -37,7 +38,6 @@ export class HelperClient {
     this.helperPath = await HelperClient.locate();
     const started = Date.now();
     const child = spawn(this.helperPath, ["--serve"], { cwd: path.dirname(this.helperPath), windowsHide: true });
-    this._child = child;
 
     readline.createInterface({ input: child.stdout }).on("line", (line) => {
       let message: Record<string, unknown>;
@@ -52,17 +52,28 @@ export class HelperClient {
       resolve?.(message);
     });
     readline.createInterface({ input: child.stderr }).on("line", (line) => Logger.logInfo(LOG_CATEGORY, `helper: ${line}`));
+    // Forget the child on exit or error, and fail anything still waiting, so the next request starts a fresh helper.
+    const fail = (reason: string) => {
+      if (this._child === child)
+        this._child = undefined;
+      this._pending.forEach((resolve) => resolve({ ok: false, error: reason }));
+      this._pending.clear();
+    };
     child.on("exit", (code) => {
       Logger.logWarning(LOG_CATEGORY, `helper exited with code ${code}`);
-      this._child = undefined;
-      this._pending.forEach((resolve) => resolve({ ok: false, error: `helper exited with code ${code}` }));
-      this._pending.clear();
+      fail(`helper exited with code ${code}`);
+    });
+    child.on("error", (error) => {
+      Logger.logError(LOG_CATEGORY, `helper error: ${error.message}`);
+      fail(`helper error: ${error.message}`);
     });
 
+    // Only keep the child once it has actually started; a failed spawn leaves no stale process behind.
     await new Promise<void>((resolve, reject) => {
       child.once("spawn", () => resolve());
       child.once("error", reject);
     });
+    this._child = child;
     this.spawnMs = Date.now() - started;
   }
 

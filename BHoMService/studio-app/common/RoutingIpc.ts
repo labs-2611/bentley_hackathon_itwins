@@ -25,8 +25,17 @@ export interface BriefcaseWriteResult {
   isReadonly: boolean;
 }
 
+export interface BriefcasePushResult {
+  pushed: boolean;
+  changesetBefore: { id: string; index?: number };
+  changesetAfter: { id: string; index?: number };
+  pushMs: number;
+  hasPendingTxns: boolean;
+}
+
 export interface RoutingIpcInterface {
   runHelper(size: number): Promise<HelperSpikeResult>;
   readBriefcase(): Promise<BriefcaseReadResult>;
   writeTestBox(): Promise<BriefcaseWriteResult>;
+  pushChanges(): Promise<BriefcasePushResult>;
 }

@@ -7,8 +7,8 @@ Date: 2026-12-09. Machine: Windows 11, .NET SDK 9.0.321, Node 22.23.5, pnpm 11.2
 | Spike | Verdict | What is proven | What is still open |
 |---|---|---|---|
 | **C** BHoM from NuGet, headless, bundled | **GO** | Pinned NuGet BHoM works headless and self-contained. Nothing loads from ProgramData. A* is fast enough at 1 m. Paths are optimal on the direction-expanded graph. | Nothing. One BHoM bug to work around (see C.4). |
-| **A** Process spawn and packaging | **GO (offline), Curtis run pending** | A Node process spawns the helper through the app's `HelperClient` and exchanges JSON lines. `pnpm package` ships the helper in `dist/assets/helper/win-x64/`. The helper runs from the extracted ZIP. | Clicking the button inside Curtis (needs your sign-in). Optionally, installing the ZIP into Studio. |
-| **B** Read, write, push through the briefcase | **GO for read and write (offline), Curtis run pending; push NOT TESTED** | The same backend code runs ECSQL and writes the "MEP Routing" model, category and box with `saveChanges` on a standalone copy of Arc Drawing. The write survives a reopen. | Running it on Curtis's active briefcase (sign-in). Push needs an iModel in the iTwin Platform plus the collaboration app (your decision, see "What I need from you"). |
+| **A** Process spawn and packaging | **GO** | A Node process spawns the helper through the app's `HelperClient` and exchanges JSON lines, both under jest and inside Curtis (see A.4 and A.5). `pnpm package` ships the helper in `dist/assets/helper/win-x64/`. The helper runs from the extracted ZIP. | Optionally, installing the ZIP into Studio. |
+| **B** Read, write, push through the briefcase | **GO for read and write in Curtis; push NOT TESTED** | In Curtis, "Read iModel" passed on "Arc Drawing - BHoM routing" (B.5) and "Write test box" passed on the active briefcase (B.4). | Push with the new "Push changes" button (B.6). |
 
 No fallback from the plan is needed so far. If the Curtis run of A fails, use **Fallback 1** (a localhost HTTP helper). If writing through `getActiveBriefcase()` fails in Curtis (for example, a read-only briefcase), use the plan's fallback: **write from the frontend through `BriefcaseConnection` + `EditTools`**.
 
@@ -102,7 +102,7 @@ out: {"id":3,"ok":true}  (exit 0)
 
 The first request takes 55 ms (JIT); later ones take about 1 ms.
 
-## Spike A: process spawn and packaging (GO offline; Curtis run pending)
+## Spike A: process spawn and packaging (GO, including in Curtis)
 
 ### A.1 What was built (in `studio-app/`)
 - `common/RoutingIpc.ts`: the IPC interface (`runHelper`, `readBriefcase`, `writeTestBox`) on channel `StudioHost.appChannel("routing")`.
@@ -133,7 +133,35 @@ The first request takes 55 ms (JIT); later ones take about 1 ms.
 - The ZIP doesn't yet include a BHoM LGPL-3.0 notice. Add `assets/helper/THIRD-PARTY-NOTICES.txt` before sharing the ZIP.
 - No Studio lint rule restricts `child_process`. The only JSX restrictions are on `iframe`/`object`/`script`/`style` tags (CSP).
 
-## Spike B: read, write and push through the active briefcase (GO offline; Curtis run and push pending)
+### A.4 First run in Curtis
+Clicking "Run BHoM helper" the first time gave:
+```
+Spike A: BHoM helper: failed
+spawn dist\assets\helper\win-x64\Spike.BHoM.exe ENOENT
+```
+- **Cause.** For a local app, `StudioHost.resolveAssetPath` returns a path relative to Curtis's working folder. `fs.existsSync` found it, but `spawn` was given `cwd` set to the exe's own folder, and on Windows it resolves a relative command against that `cwd`. It therefore looked for `dist\…\dist\…\Spike.BHoM.exe`.
+- **Second bug.** Clicking again gave `helper request 1 timed out after 60000 ms`. After the failed spawn, `HelperClient` kept the dead process as if it were running.
+- **Fix** (`backend/helperClient.ts`):
+  - `path.resolve` the located path.
+  - Keep the child only once `spawn` succeeds.
+  - On `error` or `exit`, forget the child and fail any pending requests.
+- **Tests.** Two new jest tests cover this: a relative `resolveAssetPath`, and recovery after a failed spawn. With the fix removed, the relative-path test fails with the same `spawn … ENOENT`. With it, all 6 backend tests pass.
+
+### A.5 Rerun in Curtis (after the fix)
+"Run BHoM helper" on "Arc Drawing - BHoM routing":
+```
+Spike A: BHoM helper: ok in 15759 ms
+helperPath:  ...\BHoMService\studio-app\dist\assets\helper\win-x64\Spike.BHoM.exe
+spawnMs: 989, roundTripMs: 15758
+response: ok, AStarShortestPath, pathNodes 5, length 4, cost 4, path 0,0 > 1,0 > 1,1 > 2,1 > 2,2, elapsedMs 140
+bhomEngineFrom: ...\studio-app\dist\assets\helper\win-x64\Analytical_Engine.dll
+```
+- The helper ran from the app's `dist` folder, and BHoM loaded from there, not from ProgramData.
+- **Timing.** The search took 140 ms, but the round trip was 15.8 s. This was the first start from a folder of newly built files: the process loads all of BHoM's assemblies, and Defender likely scanned them. Offline, a warm start took 0.3 s.
+  - A second click, with the helper already running, should take well under a second.
+  - The plan now starts the helper when the app activates, so the user doesn't wait on the first run.
+
+## Spike B: read, write and push through the active briefcase (read and write GO in Curtis; push pending)
 
 ### B.1 What was built
 `backend/briefcaseSpike.ts`, called from the IPC handler on `StudioHost.getActiveBriefcase()`:
@@ -161,6 +189,38 @@ The source file hash is unchanged (`16cd5d3b…b0b3`, the same for `Arch/Arc Dra
 - Not yet known: whether Curtis opens the active briefcase read-write, and whether its own edit tools hold an `EditTxn` that conflicts. That's what the in-Curtis "Write test box" click will tell us. If the briefcase turns out to be read-only, use the frontend `BriefcaseConnection` + `EditTools` fallback.
 - **Push isn't tested yet.** It needs an iModel in the iTwin Platform created from Arc Drawing.bim, plus the collaboration app. Nothing has been created.
 
+### B.4 Write in Curtis
+"Write test box" on the active briefcase in Curtis:
+```
+Spike B: write: ok in 867 ms
+{ "modelId": "0x20000000001", "categoryId": "0x20000000002", "elementId": "0x20000000004", "hasPendingTxns": true, "isReadonly": false }
+```
+- The briefcase is writable (`isReadonly: false`).
+- The new IDs carry briefcase prefix 2 (`0x2000…`), as expected for a briefcase from the iTwin Platform.
+- `withEditTxn` saved without clashing with Curtis.
+- The change is waiting to be pushed (`hasPendingTxns: true`).
+
+### B.5 Read in Curtis
+"Read iModel" on "Arc Drawing - BHoM routing" (briefcase key `8ff1f8ee-…`):
+```
+Spike B: read: ok in 22 ms
+counts: spaces 25, walls 49, beams 11, columns 44, stops 12
+space 0xa2 "South perimeter": 0,0,0 to 60,2,3.6; arc.spaceUse corridor, routeClassification route
+valve 0xbd "FP riser – L1": arc.arcRole routingOrigin, system fire-protection, outlet [7, 18, 1]
+port  0xbe (parent 0xbd) "Fire protection routing outlet" at 7, 18, 1; arc.arcRole routingOutlet
+```
+- The results match the offline run on the copy exactly, so the platform iModel kept the `arc` JSON properties and the stops.
+- The Spaces exist even though the model tree only lists categories. They sit under "Arc Spatial".
+
+### B.6 Push: from our own backend, not the collaboration app
+- `BriefcaseDb.pushChanges` takes its access token from Studio's own sign-in (`IModelHost.authorizationClient`). Our backend can therefore push directly, and the collaboration app isn't needed.
+- The panel has a new "Push changes to the iTwin Platform" button.
+  - It calls `pushPendingChanges` in `backend/briefcaseSpike.ts` and returns the changeset before and after, the push time, and whether anything is left pending.
+  - It refuses a standalone file (jest test), and does nothing if there's nothing to push.
+- **To test:** on "Arc Drawing - BHoM routing", click "Write test box", then "Push changes".
+  - The "MEP Routing" model, category and one test box then stay in that iModel's history. Phase 3 reuses the model and category, and should delete the test box.
+  - The test box on "Test Model" from B.4 can be left unpushed.
+
 ## Test case has changed: stop markers already exist
 User A's commits `962c8b7` "Added Routing Stop Elements" and `06fa68d` "Added Secondary Structure" changed `Arch/Arc Drawing.bim` after the plan was written. The current file has:
 
@@ -185,6 +245,25 @@ Where the stops are:
 | North cross corridor | corridor | S10, S11 |
 
 Only some Spaces carry `arc.spaceId`. The corridor-type perimeter and passage Spaces don't, but every stop's `spaceId` resolves.
+
+## Arc Drawing iModel in the iTwin Platform
+An iModel can only be seeded from a `.bim` when it's created (iModels API `creationMode: "fromBaseline"`). `tools/create-imodel/create-imodel.mjs` does this. You ran it with your own token; the snapshot was accepted without conversion.
+
+```
+node BHoMService/tools/create-imodel/create-imodel.mjs --itwin "03f84245-f45d-4f2d-ac8a-4b9cacd6f5c8" --name "Arc Drawing - BHoM routing" --file "Arch/Arc Drawing.bim"
+Baseline file: ...\Arch\Arc Drawing.bim (1978368 bytes)
+Created iModel 0bbafb07-5647-40e1-8cbb-bf393844055b "Arc Drawing - BHoM routing" (state: notInitialized)
+Uploaded to azure storage
+Baseline state: initializationScheduled (0 s) ... initialized (11 s)
+```
+
+| Item | Value |
+|---|---|
+| iTwin | "Test", `03f84245-f45d-4f2d-ac8a-4b9cacd6f5c8` |
+| Arc Drawing iModel | "Arc Drawing - BHoM routing", `0bbafb07-5647-40e1-8cbb-bf393844055b` |
+| Empty iModel | "Test Model" |
+
+The iTwin lookup (`--find-itwin`) uses the iTwins API's `$search` parameter; plain `search` is rejected with a 422.
 
 ## Changes to the plan
 These findings have been written into the relevant sections of `BHoM Service Integration.md`: Packaging, Key technical findings, Test case, Multi-stop routing, Folder layout, Phases, Open items and Verification.
@@ -238,12 +317,10 @@ Chunks 2–4 touch `backend/index.ts` together, so 2 and 3 can be one commit if 
 **Phase 4: handoff**
 1. Named Version workflow + the agreed per-option metadata (doc and code).
 
-## What I need from you to finish Spike B (push)
-Push needs an iModel in the iTwin Platform made from Arc Drawing.bim. Before anything is created, please decide:
-1. **Which iTwin** (name or iTwinId) to create the test iModel in.
-2. **Who creates it, and how.** You could do it in the iTwin Platform portal or Curtis: create an iModel from the file `Arch/Arc Drawing.bim` (current HEAD, with the 12 stops). Or you could authorise me to call the iModels API with a token you provide. The portal is simpler.
-3. **The name.** Suggested: `BHoM routing spike – Arc Drawing`, a throwaway separate from the real User B copy planned for Phase 4.
-4. **Locking mode** of that iModel, if you choose one. Optimistic (no locks) is simplest for the spike.
+## What's left to finish Spike B (push)
+1. Restart Curtis (close it completely, then run `pnpm start`) so it loads the "Push changes" button.
+2. On "Arc Drawing - BHoM routing", click "Write test box", then "Push changes".
+3. Check that the iModel's history shows the new changeset "BHoM routing Phase 0: test box".
 
 ## Commands for you to run
 1. Build and run in Curtis. The scripts live in `BHoMService/studio-app`, so either `cd` there first or use `pnpm --dir` from the repo root. In one terminal:
@@ -253,7 +330,7 @@ Push needs an iModel in the iTwin Platform made from Arc Drawing.bim. Before any
    ```powershell
    pnpm --dir BHoMService/studio-app dev
    ```
-   Once it prints "Ready for iTwin Studio", in a second terminal:
+   Once it prints "Ready for iTwin Studio", close every Curtis window (otherwise `start` just hands over to the open one and the app isn't loaded), then in a second terminal:
    ```powershell
    pnpm --dir BHoMService/studio-app start
    ```

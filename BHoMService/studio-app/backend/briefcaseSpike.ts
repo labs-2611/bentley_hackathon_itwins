@@ -2,7 +2,7 @@ import { type IModelDb, PhysicalModel, PhysicalPartition, SpatialCategory, withE
 import { type Id64String } from "@itwin/core-bentley";
 import { Code, ColorDef, GeometryStreamBuilder, IModel, type PhysicalElementProps, QueryRowFormat, SubCategoryAppearance } from "@itwin/core-common";
 import { Box, Point3d, Range3d } from "@itwin/core-geometry";
-import type { BriefcaseReadResult, BriefcaseWriteResult } from "../common/RoutingIpc";
+import type { BriefcasePushResult, BriefcaseReadResult, BriefcaseWriteResult } from "../common/RoutingIpc";
 
 export const ROUTING_MODEL_NAME = "MEP Routing";
 
@@ -81,5 +81,28 @@ export async function writeTestBox(db: IModelDb): Promise<BriefcaseWriteResult> 
     elementId,
     hasPendingTxns: db.isBriefcaseDb() ? db.txns.hasPendingTxns : false,
     isReadonly: db.isReadonly,
+  };
+}
+
+/** Spike B push: send the briefcase's saved, unpushed changes to the iTwin Platform as one changeset.
+ * The access token comes from Studio's own sign-in (IModelHost.authorizationClient), so no collaboration app is needed. */
+export async function pushPendingChanges(db: IModelDb, description: string): Promise<BriefcasePushResult> {
+  if (!db.isBriefcaseDb() || db.isStandalone)
+    throw new Error("The active iModel is not a briefcase of an iTwin Platform iModel, so there is nothing to push to.");
+  if (db.txns.hasUnsavedChanges)
+    throw new Error("The briefcase has unsaved changes; save them before pushing.");
+
+  const before = { id: db.changeset.id, index: db.changeset.index };
+  if (!db.txns.hasPendingTxns)
+    return { pushed: false, changesetBefore: before, changesetAfter: before, pushMs: 0, hasPendingTxns: false };
+
+  const started = Date.now();
+  await db.pushChanges({ description });
+  return {
+    pushed: true,
+    changesetBefore: before,
+    changesetAfter: { id: db.changeset.id, index: db.changeset.index },
+    pushMs: Date.now() - started,
+    hasPendingTxns: db.txns.hasPendingTxns,
   };
 }

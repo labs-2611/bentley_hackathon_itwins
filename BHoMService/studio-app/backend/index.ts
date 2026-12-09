@@ -2,8 +2,8 @@ import { IpcHandler } from "@itwin/core-backend";
 import { Logger } from "@itwin/core-bentley";
 import { StudioHost } from "@itwin/studio-apps-backend-api";
 import { LOG_CATEGORY } from "../common/Constants";
-import { type BriefcaseReadResult, type BriefcaseWriteResult, type HelperSpikeResult, ROUTING_CHANNEL, type RoutingIpcInterface } from "../common/RoutingIpc";
-import { readBriefcase, writeTestBox } from "./briefcaseSpike";
+import { type BriefcasePushResult, type BriefcaseReadResult, type BriefcaseWriteResult, type HelperSpikeResult, ROUTING_CHANNEL, type RoutingIpcInterface } from "../common/RoutingIpc";
+import { pushPendingChanges, readBriefcase, writeTestBox } from "./briefcaseSpike";
 import { HelperClient } from "./helperClient";
 
 const helper = new HelperClient();
@@ -26,6 +26,10 @@ class RoutingIpcHandler extends IpcHandler implements RoutingIpcInterface {
 
   public async writeTestBox(): Promise<BriefcaseWriteResult> {
     return writeTestBox(activeBriefcase());
+  }
+
+  public async pushChanges(): Promise<BriefcasePushResult> {
+    return pushPendingChanges(activeBriefcase(), "BHoM routing Phase 0: test box");
   }
 }
 

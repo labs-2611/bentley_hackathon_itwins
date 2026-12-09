@@ -31,7 +31,7 @@ Decisions so far:
 | **Studio app (backend)** | Inside Curtis (Node 22/24 process) | TypeScript, `@itwin/studio-apps-backend-api` (`StudioHost.getActiveBriefcase()`), `@itwin/core-backend`, `@itwin/core-geometry`. Frontend↔backend calls use an `IpcHandler` on `StudioHost.appChannel("routing")` | Reads the iModel (ECSQL), runs the helper, writes duct elements |
 | **Routing helper** | Same PC, child process started by the app backend, shipped in the app package | **C# .NET 9 console app**, self-contained publish, BHoM from NuGet (`BHoM`, `BHoM.Engine`, netstandard2.0) | Builds the grid and BHoM `Graph`, orders the stops, runs `AStarShortestPath` / `DijkstraShortestPath` per leg, converts the result to `BH.oM.MEP.System.Duct` |
 | **Data contract** | Shared between both sides | JSON Schema, with TS types and C# records | The "custom convert" layer. No BIS↔BHoM mapping yet |
-| **iModel / versions** | iTwin Platform (cloud) | iModels API + Curtis collaboration app (`iTwinStudio apps install imodel-collaboration`) | Push changesets, add Named Versions per option for User C |
+| **iModel / versions** | iTwin Platform (cloud) | `BriefcaseDb.pushChanges` from our backend, using Studio's sign-in; iModels API for Named Versions. The collaboration app isn't needed | Push changesets, add Named Versions per option for User C |
 
 ```
 Curtis (iTwin Studio)
@@ -47,18 +47,22 @@ Curtis (iTwin Studio)
  │                                         │
  │                                         ▼
  │                                 4. Insert Generic:PhysicalObject ducts into the "MEP Routing" model (one EditTxn)
- │                                 5. saveChanges → push (collaboration app) → Named Version
+ │                                 5. saveChanges → pushChanges (our backend) → Named Version
  └─ Viewer shows the ducts, grid overlay, stop order and cost breakdown
 ```
 
 **Transport choice:** use a **JSON-lines worker over stdin/stdout**. The backend starts it once and keeps it alive. That avoids ports, firewall prompts and authentication. Logs go to stderr so stdout carries only responses. A localhost HTTP version (ASP.NET minimal API) is the fallback if stdio proves awkward.
 - Proven in Phase 0 outside Curtis: the backend's `HelperClient` spawns the published exe and matches responses to requests by `id`, and the worker survives a malformed line.
 - Measured: the first request takes about 55 ms (JIT warm-up), later ones about 1 ms. Process start is 0.3 s warm and about 2 s on the very first run (likely a Defender scan of the new files).
+- In Curtis, the first click after a fresh build took **15.8 s** round trip, while the search itself took 140 ms. Almost all of it was the helper loading BHoM's assemblies from a folder of newly built files.
+  - Phase 1 starts the helper when the app activates, so this happens before the user's first run.
 
 ## Packaging: running from Curtis without your local BHoM install
 
 **Can Curtis call it? Yes, as long as the helper ships inside the app package.** A Studio app is installed from a ZIP (`pnpm package`, then `iTwinStudio apps install`).
-- The backend finds the helper with `StudioHost.resolveAssetPath("assets/helper/win-x64/<exe>")`, which resolves to `<app>/dist/assets/...` for both a local app (`pnpm start`) and an installed one. If that fails, it falls back to `getLocations().appInstallationDir/<appId>/dist/...`.
+- The backend finds the helper with `StudioHost.resolveAssetPath("assets/helper/win-x64/<exe>")`, which points at `<app>/dist/assets/...`. If that fails, it falls back to `getLocations().appInstallationDir/<appId>/dist/...`.
+  - **For a local app, Curtis returns a relative path** (`dist\assets\...`, relative to Curtis's working folder).
+  - Always `path.resolve` it before spawning. `spawn` resolves a relative command against its `cwd` option, so a relative path fails with `ENOENT`.
 - **The helper must be under `dist/`.** The template's `.npmignore` whitelists only `dist/**`, `README.md`, `package.json` and `frontend/assets/*`, so a top-level `assets/helper/` would be dropped from the ZIP. `apps build --copy assets` copies it into `dist/assets/`.
 - `apps package --externalAssets` (alpha) is not used: it puts files next to `package.json`, where `resolveAssetPath` doesn't look.
 - Spike A showed the packaged helper runs from the extracted ZIP. Still to confirm: spawning from inside Curtis.
@@ -129,6 +133,7 @@ Curtis (iTwin Studio)
 
   This is fast enough to keep BHoM as the only solver. See the speed controls under "Multi-stop routing".
 - **Writing to the iModel (iTwin.js 5.9+).** Direct `Model.insert(db, …)`, `db.elements.insertElement` and `db.saveChanges` are deprecated, and the iTwin.js lint rejects them. Use one `withEditTxn(db, description, txn => …)` per commit: it saves on success and abandons on any throw. Take shared locks on the parent Subject and the dictionary first. That's a no-op on optimistic-locking iModels and required on pessimistic ones. Proven on a standalone copy in Spike B.
+  - In iTwin.js 5.15 `withEditTxn`, `EditTxn` and the `txn` overloads of `PhysicalModel.insert` / `SpatialCategory.insert` are **beta**. The Studio build warns about them, but they're the only alternative to the deprecated calls, so accept the warnings.
 - **Shared state.** Static fields (`m_Fragments`, `m_GeometricGraph`) mean **one search at a time** per helper process. Legs therefore run one after another.
 - **Output objects:**
   - `ShortestPathResult.Curves` gives each leg's polyline (A* only).
@@ -288,6 +293,7 @@ dotnet/
                      LegRouter, TreeRouter, ToDucts (BHoM-style static classes)
   Routing.Tests/     xUnit: tiny layouts with known answers
 tools/
+  create-imodel/     Node script: creates an iModel in an iTwin from a local .bim baseline (iModels API, token from env)
   dump-request/      Node script: opens a .bim snapshot, runs the same reader as the app, writes a RoutingRequest JSON
 test-data/           local copies of Arc Drawing.bim (git-ignored), arc-request.json (committed)
 ```
@@ -302,22 +308,40 @@ test-data/           local copies of Arc Drawing.bim (git-ignored), arc-request.
    - The `viewer` template is scaffolded into `studio-app/`; `pnpm install` (56 s), `pnpm build` and `pnpm dev` all work.
    - `iTwinStudio developer enable` (admin) is **optional**: Curtis loads local apps without it. It's only needed for "Debug in Studio" (debugger attach, auto-reload).
    - **Open:** confirm the app loads in Curtis with `pnpm dev` + `pnpm start` (needs sign-in).
-2. **Spike A: process spawn and packaging — go outside Curtis; Curtis run open.**
+   - **Close Curtis completely before `pnpm start`.** If Curtis is already running, `pnpm start` only hands over to that window and quits, so the local app isn't loaded. The log shows "another instance of profile 'itwin-studio-app' is running. Quitting".
+2. **Spike A: process spawn and packaging — GO, including in Curtis.**
    - `backend/helperClient.ts` spawns the helper found through `resolveAssetPath` and exchanges JSON lines. This is tested under jest against the published exe.
    - `pnpm package` ships the helper in `dist/assets/helper/win-x64/` (see "Packaging"), and it runs from the extracted ZIP.
-   - **Open:** the "Run BHoM helper" button in Curtis. Optionally, install the ZIP with `iTwinStudio apps install` to test the installed path.
+   - First Curtis run failed with `spawn … ENOENT` because of the relative-path issue (see "Packaging").
+     - It also exposed a client bug: after a failed spawn, the next request waited on the dead process and timed out. A failed spawn now leaves no stale process.
+     - Both are fixed and covered by jest tests.
+   - **Curtis rerun — pass.**
+     - The helper ran from `studio-app\dist\assets\helper\win-x64\`, and BHoM loaded from that same folder.
+     - Spawn took 989 ms and the round trip 15.8 s, which was a cold first call (see "Key technical findings"). The 3×3 A* gave the expected 5-node path.
+   - **Optional:** install the ZIP with `iTwinStudio apps install` to test the installed path.
    - Fallback 1, if the Curtis run fails: a localhost HTTP helper that the user starts.
    - Fallback 2: in-process `node-api-dotnet`.
-3. **Spike B: write and push — read and write go outside Curtis; Curtis run and push open.** Check the backend can, through `getActiveBriefcase()`:
+3. **Spike B: read, write and push — read and write GO in Curtis; push open.** Check the backend can, through `getActiveBriefcase()`:
    - run ECSQL — **pass** on a copy
    - create a `PhysicalModel` + `SpatialCategory` — **pass** on a copy
    - insert one `Generic:PhysicalObject` box — **pass** on a copy
    - `saveChanges`, through `withEditTxn` — **pass** on a copy, and the box survives a reopen
-   - push through the collaboration app — **not tested**
+   - push with `BriefcaseDb.pushChanges` from our backend — **not tested**. This uses Studio's own sign-in, so the collaboration app isn't needed.
 
    `backend/briefcaseSpike.ts` has been run with jest on a standalone copy of Arc Drawing (`StandaloneDb.convertToStandalone`).
-   - **Open:** the same buttons on Curtis's active briefcase. This shows whether it's writable and whether our `EditTxn` clashes with Curtis's own tools.
-   - **Open:** push, which needs the collaboration app (`iTwinStudio apps install imodel-collaboration`) and a throwaway iModel created from `Arch/Arc Drawing.bim` in an agreed iTwin.
+   - **Write in Curtis — pass.** On the active briefcase, "Write test box" took 867 ms.
+     - It returned model `0x20000000001`, category `0x20000000002` and element `0x20000000004`, with `hasPendingTxns: true` and `isReadonly: false`.
+     - The briefcase is writable, the IDs carry briefcase prefix 2, and `withEditTxn` didn't clash with Curtis.
+   - **Read in Curtis — pass.** On "Arc Drawing - BHoM routing" it took 22 ms.
+     - Counts: 25 Spaces, 49 Walls, 11 Beams, 44 Columns and 12 stops.
+     - The riser Valve (`0xbd`) and its outlet port (`0xbe`, at 7, 18, 1) were found by `arcRole`.
+   - **Open:** push. Click "Write test box" and then "Push changes" on "Arc Drawing - BHoM routing".
+     - The "MEP Routing" model, category and a test box then stay in that iModel's history. Phase 3 reuses the model and category, and should delete the test box.
+     - The earlier test box on "Test Model" can be left unpushed.
+   - **How a `.bim` becomes an iModel:** an iModel can only be seeded with a `.bim` at creation time (iModels API `creationMode: "fromBaseline"`); an empty iModel can't take one later.
+     - `tools/create-imodel` does the create, upload, confirm and wait steps with a token from `$env:IMODELS_TOKEN`.
+     - The file must be a standalone iModel, not a briefcase. The `Arc Drawing.bim` snapshot was accepted as-is. `--convert` (upload a standalone copy) is kept for files that get rejected.
+     - Done: **"Arc Drawing - BHoM routing"** in the iTwin "Test", initialised in 11 s. It's used for the read test and later phases.
 
    Fallback: write from the frontend through `BriefcaseConnection` + `EditTools`, or with a standalone Node script.
 4. **Spike C: BHoM from NuGet, headless and bundled — go.**
@@ -389,7 +413,7 @@ test-data/           local copies of Arc Drawing.bim (git-ignored), arc-request.
   - S1 (Clean lab) and S2 (Secure archive) are in `no-route` rooms. Is that intended as a test of the stop exception?
   - what did "Added Secondary Structure" change? Beam and column counts are unchanged.
   - the ceiling element sits inside the L2 slab (3.55–3.6 m): is that intended, and what is the real ceiling or void height? We default to routing at 3.15 m.
-- **Push test (Phase 0, Spike B):** which iTwin holds the throwaway iModel made from `Arch/Arc Drawing.bim`, who creates it, and with which locking mode.
+- **Arc Drawing iModel:** "Arc Drawing - BHoM routing" exists in the iTwin "Test". Does it become User B's working copy, or stay a test? Phase 4 plans User B's copy as `fromiModelVersion` of User A's hosted iModel; that only works if User A's model is in the iTwin Platform rather than only a local `.bim`.
 - **BHoM:** raise the `ShortestPathResult.Cost` bug on BHoM_Engine (see "Key technical findings").
 - **Engineering intent:** a loop (supply and return, or a ring main) versus a branching tree for each system. Fire-protection sprinkler mains are often trees or ring mains. Both are planned, with loop first.
 - **Section sizes:** pipe or duct size per system and column clearance (we default to 0.15 m).
@@ -401,7 +425,7 @@ test-data/           local copies of Arc Drawing.bim (git-ignored), arc-request.
 2. `pnpm test` in `studio-app` (jest): backend reader and writer on a local copy of the .bim, plus the helper round trip against the published exe. These need no Studio sign-in.
 3. Helper CLI: `Routing.Helper --file test-data/arc-request.json` gives the expected stop order, path, cost and duct count.
 4. Packaging: `pnpm package`, check the ZIP holds `dist\assets\helper\win-x64\` and the licence notice, install it on a machine **without BHoM installed** (or with ProgramData BHoM inaccessible), then run a route.
-5. In Studio (`pnpm dev` + `pnpm start` on an iModel created from `Arch/Arc Drawing.bim`):
+5. In Studio (`pnpm dev` + `pnpm start` on an iModel created from `Arch/Arc Drawing.bim` with `tools/create-imodel`):
    - Check the loop leaves the riser outlet in Plant / riser, visits all 12 fire-protection stops, comes back, and avoids Clean lab and Secure archive. The S1 and S2 stops are reached through the exception, each with a warning.
    - Check the route uses the corridors and passages rather than cutting through `route` rooms, enters the Meeting suite only to reach its stop, and never passes through a column.
    - Raise `elbowPenalty` and check the number of elbows falls.
