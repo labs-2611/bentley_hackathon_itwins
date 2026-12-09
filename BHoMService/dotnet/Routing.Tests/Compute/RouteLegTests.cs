@@ -79,6 +79,25 @@ namespace BH.Tests.Engine.Routing.Compute
 
         /***************************************************/
 
+        [TestCase(3.0, 1)]
+        [TestCase(30.0, 0)]
+        public void RouteLeg_BeamWithAGapAtOneEnd_HigherPenaltyGoesRoundIt(double beamPenetration, int beams)
+        {
+            RoutingRequest request = Layout(true, Space(0, 0, 6, 4, Tier.Preferred, "0xa")) with
+            {
+                Beams = new List<RoutingLinearElement> { Beam(3, 0, 3, 3, 3.0, "0x31") }
+            };
+            request = request with { Penalties = request.Penalties with { BeamPenetration = beamPenetration } };
+
+            LegRoute leg = Model(request).RouteLeg(Terminal("A", 1.5, 0.5, "0xa"), Terminal("B", 4.5, 0.5, "0xa"), true);
+
+            // Under the beam: 3 m + the penalty. Round its end at y = 3.5: 9 m + two turns, 13.
+            Assert.That(leg.Crossings.Count(c => c.ElementId == "0x31"), Is.EqualTo(beams));
+            Assert.That(leg.SearchCost.Total, Is.EqualTo(System.Math.Min(3 + beamPenetration, 13)).Within(1e-9));
+        }
+
+        /***************************************************/
+
         [Test]
         public void RouteLeg_CorridorOrHighRoom_TakesTheLongerCorridor()
         {

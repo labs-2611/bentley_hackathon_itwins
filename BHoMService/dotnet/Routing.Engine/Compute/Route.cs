@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
+using BH.Engine.Geometry;
 using BH.oM.Base.Attributes;
 using BH.oM.Geometry;
 using BH.oM.Routing;
@@ -19,6 +20,7 @@ namespace BH.Engine.Routing
         [Description("Routes a request in loop mode: origin → every stop → return. \n" +
             "Orders the stops on a cost matrix over the plain matrix-spacing grid, then routes each leg in that order on the turn-expanded leg-spacing grid, \n" +
             "keeping clear of the legs before it. A leg that fails is reported and the rest are still routed. \n" +
+            "Each straight run of a leg, risers included, becomes one Pipe or Duct segment of the request's output kind and section. \n" +
             "Costs are recomputed from each path, never taken from BHoM's ShortestPathResult.Cost.")]
         [Input("request", "The routing request.")]
         [Output("response", "The routing response: ok, partial (some legs failed) or failed (with an error).")]
@@ -46,6 +48,7 @@ namespace BH.Engine.Routing
 
             Occupancy occupancy = Create.Occupancy(legModel.Grid, request);
             List<RoutingLeg> legs = new List<RoutingLeg>();
+            List<RoutingSegment> segments = new List<RoutingSegment>();
             List<RoutingFitting> fittings = new List<RoutingFitting>();
             List<RoutingPenetration> penetrations = new List<RoutingPenetration>();
             // The reader's warnings pass through, except stopInProhibitedSpace: the router reports those itself, naming the legs that use the spur.
@@ -64,6 +67,7 @@ namespace BH.Engine.Routing
                     continue;
                 }
 
+                segments.AddRange(route.ToSegments(i, request.OutputKind, request.Section));
                 fittings.AddRange(route.Path.Skip(1).Take(route.Path.Count - 2).Select(p => new RoutingFitting { LegIndex = i, Kind = FittingKind.Elbow, Position = p.ToArray() }));
                 penetrations.AddRange(route.Crossings.Select(c => new RoutingPenetration { LegIndex = i, Kind = c.Kind, ElementId = c.ElementId, Position = c.Position.ToArray() }));
             }
@@ -78,6 +82,7 @@ namespace BH.Engine.Routing
                 Error = status == RunStatus.Failed ? "No leg could be routed." : null,
                 StopOrder = order.Select(s => s.StopId).ToList(),
                 Legs = legs,
+                Segments = segments,
                 Fittings = fittings,
                 Penetrations = penetrations,
                 Totals = new RoutingTotals
@@ -129,6 +134,25 @@ namespace BH.Engine.Routing
                 OpenedSpaceIds = route.OpenedSpaceIds,
                 SolveTime = route.SolveTime
             };
+        }
+
+        /***************************************************/
+
+        // One Pipe or Duct per straight run of the leg's path, risers included. The path's collinear points are already merged.
+        private static IEnumerable<RoutingSegment> ToSegments(this LegRoute route, int index, OutputKind kind, RoutingSection section)
+        {
+            for (int i = 0; i + 1 < route.Path.Count; i++)
+            {
+                yield return new RoutingSegment
+                {
+                    LegIndex = index,
+                    Kind = kind,
+                    Start = route.Path[i].ToArray(),
+                    End = route.Path[i + 1].ToArray(),
+                    Length = route.Path[i].Distance(route.Path[i + 1]),
+                    Section = section
+                };
+            }
         }
 
         /***************************************************/

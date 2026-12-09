@@ -550,7 +550,13 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
   - Chunk 9, loop router — done.
     - `Compute.Route(request)` produces the response's stop order, legs, fittings, penetrations, warnings, totals and timings.
     - Tested on a two-stop corridor loop (order, leg ends, totals = sum of the legs, one fitting per elbow), a stop in a prohibited lab (spur on both legs, one warning), an isolated stop (`partial`, two `legUnreachable` warnings), and tree mode and no stops (`failed`).
-  - To do, one reviewable chunk each: 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
+  - Chunk 10, Pipe/Duct output and the smoke test — done.
+    - Each straight run of a leg, risers included, is one `segments` entry of the request's `outputKind` and `section`.
+    - Smoke test on `arc-request.json`: status ok, all 12 stops, 13 legs from and back to the riser outlet at (7, 18, 1). Clean lab, Secure archive and Open office are entered only on the legs to and from S1, S2 and S3, with one warning each. Segment lengths add up to the total length; one fitting per elbow; one penetration per wall or beam crossing.
+    - Result: order S8 S9 S7 S5 S6 S12 S11 S4 S10 S2 S1 S3, 281.6 m, cost 676.7, 77 elbows, 9 wall and 18 beam crossings, no crossovers. It takes about 2–3 s (matrix 0.3–0.4 s, legs 1.4–1.9 s), well under the estimate under "Speed controls".
+    - **Beam crossings cannot fall on the test case.** Every beam at x = 6 … 54 spans the floor's full depth, the riser is at x = 7 and the stops reach x = 57. So the loop must cross the beams from x = 12 to 54 twice each (16), and S2's spur, which leaves Secure archive eastwards across the x = 30 beam, adds 2. 18 is the layout's minimum, and the route already has it. A beam penalty of 30 keeps 18 crossings and lengthens the route to 284.6 m.
+    - So the beam-penalty behaviour is tested on a small layout with a gap at one end of the beam: at 3 the leg passes under the beam, at 30 it goes round. On `arc-request.json` the test checks that crossings don't rise.
+  - To do, one reviewable chunk each: 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
 
 **Phase 3: Studio app.**
 - **Backend:**
@@ -606,6 +612,6 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
    - Check the loop leaves the riser outlet in Plant / riser, visits all 12 fire-protection stops, comes back, and avoids Clean lab, Secure archive and Open office. The S1, S2 and S3 stops are reached through the exception, each with a warning.
    - Check the route uses the corridors and passages rather than cutting through `route` rooms, enters the Meeting suite only to reach its stop, and never passes through a column.
    - Raise `penalties.elbow` and check the number of elbows falls.
-   - Raise `penalties.beamPenetration` and check the number of beam crossings falls.
+   - Raise `penalties.beamPenetration` and check the number of beam crossings falls. On "Arc Drawing - BHoM routing" it stays at 18, the layout's minimum (see Phase 2, chunk 10), so check it on a layout with a way round a beam.
    - Switch to tree mode and compare total length.
 6. Commit an option, push it, and confirm the changeset and Named Version appear on the iModel (portal or `GET /imodels/{id}/changesets`). Reopen it in Curtis and confirm the ducts show in the "MEP Routing" model.
