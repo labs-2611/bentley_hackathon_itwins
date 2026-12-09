@@ -229,7 +229,7 @@ Penalty names in this section map to the contract's `penalties` fields: `wallPen
 
 1. **Base grid (`GridModel`, `BH.oM.Routing`)**, built by `Create.GridModel(request, spacing)` once per spacing: the matrix spacing and the leg spacing. The contract already uses the name `RoutingGrid` for the grid settings.
    - A square grid at `spacing` over the floor's extent, at elevation `z = routingHeight`. **The default for the test case is 1.0 m, offset by half a spacing** (points at x = 0.5, 1.5, …), so points sit inside spaces rather than on their edges, and walls and beams fall cleanly between points. That's about 2,300 points, or about 9,000 in the turn-aware version.
-   - **Columns are no-go.** Points within a column footprint plus `columnClearance` (default 0.15 m) are never nodes. Only columns whose `zMin`–`zMax` contains the routing height count. Points outside every Space, or in a `Prohibited` Space, aren't nodes either, apart from the stop exception below.
+   - **Columns are no-go.** Points within a column footprint plus `columnClearance` (default 0.15 m) are never nodes. Only columns whose `zMin`–`zMax` contains the routing height count. Points outside every Space, or in a `Prohibited` Space, aren't nodes either. A stop inside a prohibited Space reaches the grid by a spur instead (see "Stops in no-go rooms").
    - Each point records its Space (`SpaceIndex`, or -1 outside every Space, kept even when the point isn't a node) and whether it is a node (`IsNode`). The tier comes from the Space. Spaces are tested in plan only.
    - A point strictly inside a Space belongs to it. A point on a shared edge (possible only without the half-spacing offset) belongs to a routable Space in preference to a prohibited one. Containment and distance use BHoM's `IsContaining(Polyline, …)` and `Distance(Point, Polyline)`.
    - On `arc-request.json` the 1 m grid has 60 × 38 points and 1,822 nodes; the 2 m grid has 30 × 19 points and 471 nodes. At these spacings no point falls within a column's clearance, and only the three prohibited Spaces remove nodes. Building the 1 m grid takes about 0.2 s.
@@ -257,6 +257,8 @@ Penalty names in this section map to the contract's `penalties` fields: `wallPen
    - The graph is rebuilt for each search. Occupancy (chunk 8) and terminals (chunk 5) are added when a leg's graph is built.
 5. **Fixed penalties become weights.** BHoM A* works out cost only as `length × weight`, so every fixed penalty is folded into the edge weight: `weight = roomMultiplier + (wall + beam + elbow + crossover penalties) / edgeLength`. That keeps weight ≥ 1 and the A* heuristic valid. In code this is `Query.Weight(cost)` = `Total / Length`, with every part already in the edge's `CostBreakdown`.
 6. **Markers become terminals.** Each marker becomes its own node at its exact XY position (at routing height), taken from its PipingPort (see "Reading rules"). In the turn-aware graph it joins every direction copy of its neighbour points. It links to the nearest valid grid points **in the same Space** (up to 4), at cost `distance × room multiplier`. The pipe or duct therefore ends exactly where User A wants it to plug in. The vertical segment from the marker's real height (e.g. 1.0 m at the riser) to the routing height is added as a straight riser segment in the output.
+   - `Modify.AddTerminal(graph, terminal, isStart)` adds the marker to a search's `RoutingGraph` (`TerminalNode`). Links are directed: they leave a start and reach an end. Each link's cost is its length × the grid node's multiplier, plus any wall or beam it crosses (`Query.SegmentCost`).
+   - Links run straight to the nearest grid nodes, so the first and last piece of a leg can be diagonal, up to about 0.7 m on the 1 m grid.
 
 ## Multi-stop routing (plant room → stops → plant room)
 
@@ -285,7 +287,17 @@ Penalty names in this section map to the contract's `penalties` fields: `wallPen
 
    This stops the return leg running back along the outbound duct, and it's the same "remove used nodes" idea as sequential multi-run routing. The turn-aware graph already knows each edge's direction, so telling "along" from "across" is cheap.
 4. **Stitch** the legs into one loop. An elbow is counted where the duct turns into and out of each stop.
-5. **Stops in no-go rooms.** A sprinkler may be needed in a room that ducts must not pass through. The rule: that room is **opened, at the `Low` multiplier, only for the two legs that touch that stop**. The result shows a warning. The test file needs this for S1 (Clean lab), S2 (Secure archive) and S3 (Open office). In the cost matrix, a pair involving one of these stops opens that stop's room for that search only.
+5. **Stops in no-go rooms (the spur).** A sprinkler may be needed in a room that ducts must not pass through. The room is **not opened**. Instead the stop reaches the grid by a **spur**: a single straight line of nodes from the stop to the closest point on the room's boundary (BHoM Geometry_Engine `ClosestPoint`, per footprint edge).
+   - Only boundary edges that adjoin a routable Space with grid nodes count. The test is a probe half a grid spacing outside the edge's midpoint normal; footprints are counter-clockwise. So a spur never heads for an outer wall.
+   - Spur nodes are at most one grid spacing apart. The spur is costed at the `low` multiplier plus any wall or beam it crosses, and its end links to the nearest grid nodes (up to 4) in the neighbouring Space.
+   - A crossing at a segment's start is not counted, so the wall on the boundary is counted once, whichever way the leg runs.
+   - Both legs that touch the stop use the same spur. The spur is **exempt from the occupancy rules** (chunk 8), so in loop mode the leg in and the leg out both run along it, and `segments` shows two overlapping pipes there.
+   - Each such leg lists the room in `openedSpaceIds`, and the response warns `stopInProhibitedSpace`. The cost matrix uses the same spur for any pair involving the stop.
+   - The test file needs this for S1 (Clean lab), S2 (Secure archive) and S3 (Open office). On the 1 m grid the spurs are:
+     - S1: about 1.35 m west to x = 21 (North passage 2)
+     - S2: about 1.48 m east to x = 30 (Central passage 3), meeting the x = 30 beam there
+     - S3: about 4.94 m south to y = 26 (North cross corridor)
+   - A stop in a prohibited room with no routable neighbour cannot be linked, and its legs fail.
 6. **Failures** are reported per leg, e.g. "Stop 4 is unreachable: Space 'Server Room' is enclosed by Prohibited spaces". The run returns the legs that did succeed.
 
 **Tree mode (option, same machinery).** Real supply ductwork is usually a branching tree, not a loop. To build one, start with the Source and repeatedly connect the cheapest unconnected stop to **any node already in the tree**. That uses one search from a virtual start node joined to every tree node at zero cost. The output is the branches plus tee-fitting locations. It costs little to add once loop mode works, and it lets User C compare loop and tree options.
@@ -508,7 +520,11 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
   - Chunk 2, routing grid — done. `GridModel`, `Create.GridModel`, `Query.Position` and `Convert.ToPolyline`, tested on small layouts (offset, edges, prohibited Space, column clearance and height) and on `arc-request.json`.
   - Chunk 3, penalty model — done. `PenaltyModel`, `Crossing`, `Create.PenaltyModel`, `Query.EdgeCost`, `Query.Crossings` and `Query.Weight`, tested on wall, doorway, beam height, tier and validation cases, and on `arc-request.json` (every weight ≥ 1).
   - Chunk 4, BHoM graph — done. `RoutingGraph`, `Convert.ToBHoMGraph` (plain and turn-expanded), `Query.Neighbour`, `Query.PathCost` and `Compute.ReferenceShortestPathCost`. Tested on graph structure and weights, on corner-to-corner A* in an open room (8 m plain; 10 = 8 m + one elbow, turn-expanded), and on `arc-request.json` against the reference.
-  - To do, one reviewable chunk each: 5 terminals and the no-route stop spur, 6 LegRouter, 7 CostMatrix and TourOrder, 8 occupancy rules, 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
+  - Chunk 5, terminals and the stop spur — done.
+    - `TerminalNode`, `Modify.AddTerminal` and `Modify.AddRelation`; `Query.Crossings` / `Query.SegmentCost` for any segment; `Query.SpaceIndex` and `Query.Multiplier`. The PenaltyModel now keeps the wall and beam centrelines.
+    - Tested on links to the four nearest nodes in the same Space, A* terminal to terminal against the reference, and a spur to a corridor that counts the wall once in either direction.
+    - Also tested: a spur that avoids the outer wall, a room with no routable neighbour, and S1, S2 and S3 on `arc-request.json`.
+  - To do, one reviewable chunk each: 6 LegRouter, 7 CostMatrix and TourOrder, 8 occupancy rules, 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
 
 **Phase 3: Studio app.**
 - **Backend:**
