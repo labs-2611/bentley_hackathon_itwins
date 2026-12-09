@@ -20,7 +20,7 @@ Decisions so far:
 - Routing is on a **flat plane at ceiling-void height**. Crossing a beam or wall adds a penalty.
 - **The beam penetration penalty is a user input** in the panel. So are the wall, elbow and room-tier values.
 - **Columns are no-go**: grid points inside a column's footprint (plus clearance) are never created.
-- **Room tiers come from User A's existing data** (`spaceUse`, `routeClassification`), so no extra tier value is needed.
+- **Room tiers come from User A's existing data**: `routeClassification` on the `ArcRouting.SpaceRouting` aspect, plus `spaceUse`. No extra tier value is needed, and an Unclassified Space is treated as `Low`.
 - The code lives in `bentley_hackathon_itwins/BHoMService`. Work stays on `main`; commits are made by hand, not by the agent.
 
 ## The big picture: where, how, what languages
@@ -55,7 +55,7 @@ Curtis (iTwin Studio)
 - Proven in Phase 0 outside Curtis: the backend's `HelperClient` spawns the published exe and matches responses to requests by `id`, and the worker survives a malformed line.
 - Measured: the first request takes about 55 ms (JIT warm-up), later ones about 1 ms. Process start is 0.3 s warm and about 2 s on the very first run (likely a Defender scan of the new files).
 - In Curtis, the first click after a fresh build took **15.8 s** round trip, while the search itself took 140 ms. Almost all of it was the helper loading BHoM's assemblies from a folder of newly built files.
-  - Phase 1 starts the helper when the app activates, so this happens before the user's first run.
+  - Phase 3 starts the helper when the app activates, so this happens before the user's first run.
 
 ## Packaging: running from Curtis without your local BHoM install
 
@@ -148,7 +148,7 @@ The iModel `0bbafb07-5647-40e1-8cbb-bf393844055b` in the iTwin "Test". It was cr
 - It needs no token and makes no iTwin Platform call, but Curtis must have opened the iModel and pulled the changes you want.
 - The jest expectations are pinned to the snapshot they were written against, currently **changeset 7** (`4cebc101…`). After refreshing the snapshot, a failing test means User A's data changed.
 - `tools/dump-request` writes `test-data/arc-request.json` from the snapshot, using the app's own reader and config. The file is committed, so the helper can be built and tested without Studio or the snapshot. A jest test fails when the file no longer matches what the reader gives, so regenerate it after changing the reader, the config or the snapshot.
-- The `Arc Drawing - copy.bim` of the original file is now used only by the Phase 0 spike tests.
+- The `Arc Drawing - copy.bim` of the original file is now used only by the Phase 0 spike tests and by the reader's JSON-fallback test (an iModel without the `ArcRouting` schema).
 
 **Changes in the live iModel since `Arc Drawing.bim`** (changeset 7):
 - A new schema **`ArcRouting` 1.0.0** adds the `SpaceRouting` aspect (an `ElementUniqueAspect`, owned through `SpaceOwnsRouting`) on all 25 Spaces. Its properties are `routeClassification` and `ClassifiedBy`. It's the "Space Routing" group in the Properties panel.
@@ -219,11 +219,13 @@ These rules are the `spaces.tierRules` in `routing.config.json`, tried in order,
   | `conditional` | S4 Meeting suite, S8 Meeting rooms |
   | corridors | S9 and S12 South cross corridor, S10 and S11 North cross corridor |
   | **`no-route`** | **S1 Clean lab**, **S2 Secure archive** and **S3 Open office**, which exercise the stop exception three times |
-- **Beams cross every east–west route**, once every 6 m. The north–south passages (x 0–2, 19–21, 37–39, 58–60) are free of beams. That makes `beamPenetrationPenalty` the most influential user input, and it's worth demoing a sweep of it.
+- **Beams cross every east–west route**, once every 6 m. The north–south passages (x 0–2, 19–21, 37–39, 58–60) are free of beams. That makes the beam penetration penalty (`penalties.beamPenetration`) the most influential user input, and it's worth demoing a sweep of it.
 - **Height.** Beam soffits are at 3.0 m and the L2 slab soffit at 3.3 m. The ceiling element (3.55–3.6) sits inside the slab, which looks like a modelling slip, so there's no clear void below the beams. **Default routing height: 3.15 m** (in the beam zone, consistent with the penetration model). It's a user input. The origin outlet is at 1.0 m, so the route needs a vertical rise from 1.0 m to the routing height.
 - **The system is `fire-protection`**, so the output is pipework (`BH.oM.MEP.System.Pipe`), not ductwork.
 
 ## Routing model (inside the helper)
+
+Penalty names in this section map to the contract's `penalties` fields: `wallPenetrationPenalty` is `wallPenetration`, `beamPenetrationPenalty` is `beamPenetration`, `elbowPenalty` is `elbow`, `crossoverPenalty` is `crossover`.
 
 1. **Base grid (`RoutingGrid`)**, built once per request.
    - A square grid at `spacing` over the floor's extent, at elevation `z = routingHeight`. **The default for the test case is 1.0 m, offset by half a spacing** (points at x = 0.5, 1.5, …), so points sit inside spaces rather than on their edges, and walls and beams fall cleanly between points. That's about 2,300 points, or about 9,000 in the turn-aware version.
@@ -272,7 +274,7 @@ These rules are the `spaces.tierRules` in `routing.config.json`, tried in order,
 
    This stops the return leg running back along the outbound duct, and it's the same "remove used nodes" idea as sequential multi-run routing. The turn-aware graph already knows each edge's direction, so telling "along" from "across" is cheap.
 4. **Stitch** the legs into one loop. An elbow is counted where the duct turns into and out of each stop.
-5. **Stops in no-go rooms.** A sprinkler may be needed in a room that ducts must not pass through. The rule: that room is **opened, at the `Low` multiplier, only for the two legs that touch that stop**. The result shows a warning. The test file needs this for S1 (Clean lab) and S2 (Secure archive). In the cost matrix, a pair involving one of these stops opens that stop's room for that search only.
+5. **Stops in no-go rooms.** A sprinkler may be needed in a room that ducts must not pass through. The rule: that room is **opened, at the `Low` multiplier, only for the two legs that touch that stop**. The result shows a warning. The test file needs this for S1 (Clean lab), S2 (Secure archive) and S3 (Open office). In the cost matrix, a pair involving one of these stops opens that stop's room for that search only.
 6. **Failures** are reported per leg, e.g. "Stop 4 is unreachable: Space 'Server Room' is enclosed by Prohibited spaces". The run returns the legs that did succeed.
 
 **Tree mode (option, same machinery).** Real supply ductwork is usually a branching tree, not a loop. To build one, start with the Source and repeatedly connect the cheapest unconnected stop to **any node already in the tree**. That uses one search from a virtual start node joined to every tree node at zero cost. The output is the branches plus tee-fitting locations. It costs little to add once loop mode works, and it lets User C compare loop and tree options.
@@ -320,7 +322,7 @@ The JSON Schemas in `contract/` (draft 2020-12) are the source of truth. `studio
 | `walls`, `beams` | centreline `start` / `end` in plan, `width` (thickness), `zMin`, `zMax` |
 | `columns` | `footprint` polygon, `label` (grid reference), `zMin`, `zMax` |
 | `origin`, `return` | equipment `id`, `portId`, `name`, `position` [x, y, z], `positionSource` (`port` / `property` / `bbox`), `spaceId`. `return` is optional and defaults to the origin |
-| `stops` | as `origin`, plus `stopId` (e.g. `S1`) and an optional `sequence` |
+| `stops` | as `origin`, plus `stopId` (`arc.routingStopId`, e.g. `routing-stop-44-mxg0am1y`; the label "S1" is `name`) and an optional `sequence` |
 | `warnings` | problems the reader found: `code`, `message`, `elementId` |
 
 Footprints are polygons (counter-clockwise, first point not repeated) even though the test case only has rectangles, so real polygon extraction can come later without a contract change.
@@ -374,7 +376,8 @@ studio-app/          scaffolded with: npx @itwin/studio-apps-cli@latest apps ini
                      briefcaseSpike.ts (Phase 0; replaced by imodelReader/ductWriter)
     tests/           jest: offline tests on a .bim copy and the published helper (spikes.test.ts),
                      contract schemas (contract.test.ts, contractSchemas.ts: ajv helper), routingConfig.test.ts,
-                     imodelReader.test.ts, routingRequest.test.ts (on temp copies of the test iModels; testData.ts)
+                     imodelReader.test.ts, routingRequest.test.ts (on temp copies of the test iModels; testData.ts),
+                     arcRequest.test.ts (test-data/arc-request.json is valid and up to date)
   frontend/          index.tsx, RoutingWidget.tsx (service, mode, penalties, run, results), decorators
                      RoutingSpikeWidget.tsx (Phase 0; replaced by RoutingWidget)
   common/            RoutingIpc.ts (IPC interface), RoutingContract.ts (contract TS types)
@@ -458,7 +461,7 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
 - **`routing.config.json` — done.** Pre-filled with the test case's mapping: classes, `arc.*` JSON paths, tier rules, the origin, outlet, stop and inlet rules, systems and defaults. It has a checked, typed loader. See "Routing configuration".
 - **Use the live iModel "Arc Drawing - BHoM routing" as the test case**, through its local snapshot `test-data/Arc Drawing - live.bim`, instead of building a seed floor plan. Its 12 stops cover every tier, including three `no-route` stops (changeset 7), so **no test stops need adding**. Add a stop to a copy only if a test needs `sequence`.
 - **Live test data — done.** `tools/snapshot-briefcase` makes the snapshot from Curtis's local briefcase (see "Test case").
-- `backend/imodelReader.ts` grows out of Phase 0's `briefcaseSpike.ts` read code (ECSQL, selection by `arcRole`). It's tested with jest on a local copy in `test-data/`, the same way as `backend/tests/spikes.test.ts`.
+- **Reader — done.** `backend/imodelReader.ts` and `backend/routingRequest.ts` grew out of Phase 0's `briefcaseSpike.ts` read code (ECSQL, selection by `arcRole`). They're tested with jest on temp copies of the test iModels (`backend/tests/testData.ts`).
   - **Spaces, Walls, Beams and Columns — done** (`readBuildingElements`): footprints, centrelines, tiers (from the `ArcRouting` aspect) and the floor extent, driven by `routing.config.json`. It's tested on the live snapshot, with a JSON-fallback test on the old copy. See "Reading rules".
   - **Markers and the `RoutingRequest` — done** (`backend/routingRequest.ts`, `buildRoutingRequest`): the origin and stops from their ports, their Spaces by point-in-footprint, and config defaults for the system, grid and penalties. On the live snapshot the request validates against the schema. See "Reading rules".
 - **`test-data/arc-request.json` — done.** `tools/dump-request` produces it with that reader (fire protection, loop, 12 stops, changeset 7), and jest validates it against the schema. The helper can now be developed and tested without Studio.
@@ -480,11 +483,12 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
   - columns: no grid point inside a column footprint plus clearance
   - leg cost: the reported cost equals Σ length × weight of the path, and equals the reference Dijkstra optimum. This guards against the BHoM `Cost` bug.
   - test case smoke test: `arc-request.json` routes from the riser outlet at (7, 18) and visits all 12 stops. It enters Clean lab, Secure archive and Open office only on the legs to S1, S2 and S3, with a warning for each. Beam crossings fall as `penalties.beamPenetration` rises.
-- A CLI mode (`--file`) that reads a request JSON, so it can be tested without Studio.
+- A CLI mode (`--file`) that reads a request JSON, so it can be tested without Studio. Its main input is `test-data/arc-request.json` from Phase 1.
+- C# records mirror the contract schemas, as `common/RoutingContract.ts` does; the schemas stay the source of truth.
 
 **Phase 3: Studio app.**
 - **Backend:**
-  - `imodelReader` (from Phase 1): ECSQL using `Origin`, `Yaw`, `BBoxLow/High` for footprints and centrelines, plus markers and their properties. Real polygon extraction is a stretch goal.
+  - reader (done in Phase 1): call `buildRoutingRequest` on the active briefcase with the panel's settings. Real polygon extraction is a stretch goal.
   - `helperClient` (exists from Phase 0): add restart-on-crash and a `route` request with per-leg progress messages, on top of the existing spawn, id matching and timeout.
   - `ductWriter`:
     - per merged segment, a `Box` (rectangular) or `Cone` (round) from `@itwin/core-geometry`
@@ -517,7 +521,7 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
 
 - **User A:**
   - stop markers are in (Valve + `routingStopInlet` PipingPort). Confirm the class names and `arc` JSON keys stay as they are in `Arc Drawing.bim`, and whether stops will ever carry `sequence`.
-  - S1 (Clean lab) and S2 (Secure archive) are in `no-route` rooms. Is that intended as a test of the stop exception?
+  - S1 (Clean lab), S2 (Secure archive) and S3 (Open office) are in `no-route` rooms; Open office was reclassified by hand at changeset 7. Is that intended as a test of the stop exception?
   - what did "Added Secondary Structure" change? Beam and column counts are unchanged.
   - the ceiling element sits inside the L2 slab (3.55–3.6 m): is that intended, and what is the real ceiling or void height? We default to routing at 3.15 m.
 - **Arc Drawing iModel:** "Arc Drawing - BHoM routing" exists in the iTwin "Test". Does it become User B's working copy, or stay a test? Phase 4 plans User B's copy as `fromiModelVersion` of User A's hosted iModel; that only works if User A's model is in the iTwin Platform rather than only a local `.bim`.
@@ -529,13 +533,13 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
 ## Verification
 
 1. `dotnet test` on Routing.Tests (the known-answer layouts listed in Phase 2).
-2. `pnpm test` in `studio-app` (jest): backend reader and writer on a local copy of the .bim, plus the helper round trip against the published exe. These need no Studio sign-in.
+2. `pnpm test` in `studio-app` (jest): contract, config, reader and writer on temp copies of the test iModels, `arc-request.json` validity, and the helper round trip against the published exe. These need no Studio sign-in.
 3. Helper CLI: `Routing.Helper --file test-data/arc-request.json` gives the expected stop order, path, cost and duct count.
 4. Packaging: `pnpm package`, check the ZIP holds `dist\assets\helper\win-x64\` and the licence notice, install it on a machine **without BHoM installed** (or with ProgramData BHoM inaccessible), then run a route.
-5. In Studio (`pnpm dev` + `pnpm start` on an iModel created from `Arch/Arc Drawing.bim` with `tools/create-imodel`):
-   - Check the loop leaves the riser outlet in Plant / riser, visits all 12 fire-protection stops, comes back, and avoids Clean lab and Secure archive. The S1 and S2 stops are reached through the exception, each with a warning.
+5. In Studio (`pnpm dev` + `pnpm start` on the live iModel "Arc Drawing - BHoM routing"):
+   - Check the loop leaves the riser outlet in Plant / riser, visits all 12 fire-protection stops, comes back, and avoids Clean lab, Secure archive and Open office. The S1, S2 and S3 stops are reached through the exception, each with a warning.
    - Check the route uses the corridors and passages rather than cutting through `route` rooms, enters the Meeting suite only to reach its stop, and never passes through a column.
-   - Raise `elbowPenalty` and check the number of elbows falls.
-   - Raise `beamPenetrationPenalty` and check the number of beam crossings falls.
+   - Raise `penalties.elbow` and check the number of elbows falls.
+   - Raise `penalties.beamPenetration` and check the number of beam crossings falls.
    - Switch to tree mode and compare total length.
 6. Commit an option, push it, and confirm the changeset and Named Version appear on the iModel (portal or `GET /imodels/{id}/changesets`). Reopen it in Curtis and confirm the ducts show in the "MEP Routing" model.
