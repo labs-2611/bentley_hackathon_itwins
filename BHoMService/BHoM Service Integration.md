@@ -288,6 +288,11 @@ Penalty names in this section map to the contract's `penalties` fields: `wallPen
    | Inside the origin/return Space | no penalty | the first and last legs both have to reach the plant room |
 
    This stops the return leg running back along the outbound duct, and it's the same "remove used nodes" idea as sequential multi-run routing. The turn-aware graph already knows each edge's direction, so telling "along" from "across" is cheap.
+   - In code: `Create.Occupancy(grid, request)` starts a run, `Modify.Occupy(occupancy, grid, leg)` adds each routed leg, and `Convert.ToBHoMGraph(model, turnExpanded, occupancy)` applies `Query.OccupancyCost` to every grid edge.
+   - "Along" is an edge an earlier leg used. "Crossing" is entering a point an earlier leg passes through, charged once in `Reuse` and counted in `counts.crossings`.
+   - "Beside" is an edge whose two points are both closer than the section width + `columnClearance` to an occupied point. With the defaults (0.1 m pipe, 1 m grid) it never applies; it does on a 0.5 m grid with a 0.4 m duct.
+   - Edges touching the origin's or return's Space are exempt. The spur and the marker links are not grid edges, so they are never affected.
+   - When the plant room is reached through a single grid point, the return leg pays one crossover to step onto it.
 4. **Stitch** the legs into one loop. An elbow is counted where the duct turns into and out of each stop.
 5. **Stops in no-go rooms (the spur).** A sprinkler may be needed in a room that ducts must not pass through. The room is **not opened**. Instead the stop reaches the grid by a **spur**: a single straight line of nodes from the stop to the closest point on the room's boundary (BHoM Geometry_Engine `ClosestPoint`, per footprint edge).
    - Only boundary edges that adjoin a routable Space with grid nodes count. The test is a probe half a grid spacing outside the edge's midpoint normal; footprints are counter-clockwise. So a spur never heads for an outer wall.
@@ -535,7 +540,10 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
     - `CostMatrix`, `Compute.CostMatrix`, `Compute.TourOrder` and `Compute.TourCost`.
     - Tested on three stops along a corridor, `sequence`, Held–Karp against every permutation of 7 random stops, 2-opt on 20 stops along a line, an unreachable stop, and the `arc-request.json` matrix on the 2 m grid (all finite and symmetric).
     - On `arc-request.json` the order is S8 S9 S7 S5 S6 S12 S11 S4 S10 S2 S1 S3, with a matrix tour cost of 461.7.
-  - To do, one reviewable chunk each: 8 occupancy rules, 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
+  - Chunk 8, occupancy rules — done.
+    - `Occupancy`, `Create.Occupancy`, `Modify.Occupy`, `Query.OccupancyCost` and `Query.IsCrossover`. `ToBHoMGraph` and `RouteLeg` take the occupancy, and `LegRoute.Crossovers` counts the crossings.
+    - Tested: no run along an occupied row; a crossing costs the crossover once; adjacency on a 0.5 m grid; a crossing leg; and a return leg that runs in the other lane and gets back into a one-point plant room only through the exemption.
+  - To do, one reviewable chunk each: 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
 
 **Phase 3: Studio app.**
 - **Backend:**

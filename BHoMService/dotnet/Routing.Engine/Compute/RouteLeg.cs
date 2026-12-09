@@ -29,11 +29,12 @@ namespace BH.Engine.Routing
         [Input("to", "The end marker.")]
         [Input("turnExpanded", "True to cost elbows, as for the final legs. False for the cost matrix.")]
         [Input("algorithm", "BHoM's A* or Dijkstra. Both find the optimum, since every weight is at least 1.")]
+        [Input("occupancy", "Grid points and edges taken by earlier legs of the run, or null for none. The leg does not occupy them itself: see Modify.Occupy.")]
         [Output("leg", "The routed leg, or a failed leg with a message saying why.")]
-        public static LegRoute RouteLeg(this PenaltyModel model, RoutingTerminal from, RoutingTerminal to, bool turnExpanded, RoutingAlgorithm algorithm = RoutingAlgorithm.AStar)
+        public static LegRoute RouteLeg(this PenaltyModel model, RoutingTerminal from, RoutingTerminal to, bool turnExpanded, RoutingAlgorithm algorithm = RoutingAlgorithm.AStar, Occupancy occupancy = null)
         {
             Stopwatch watch = Stopwatch.StartNew();
-            RoutingGraph graph = model.ToBHoMGraph(turnExpanded);
+            RoutingGraph graph = model.ToBHoMGraph(turnExpanded, occupancy);
             TerminalNode start = graph.AddTerminal(from, true);
             TerminalNode end = start == null ? null : graph.AddTerminal(to, false);
             if (end == null)
@@ -48,6 +49,8 @@ namespace BH.Engine.Routing
                 return Failed($"{to.Name} is unreachable from {from.Name}.", watch);
 
             LegRoute leg = graph.ToLegRoute(result, from, to);
+            leg.Crossovers = Enumerable.Range(1, Math.Max(0, leg.GridPoints.Count - 1))
+                .Count(i => occupancy.IsCrossover(model.Grid, leg.GridPoints[i - 1], leg.GridPoints[i]));
             leg.OpenedSpaceIds = new[] { start.OpenedSpaceId, end.OpenedSpaceId }.Where(id => id != null).Distinct().ToList();
             leg.SolveTime = watch.Elapsed.TotalSeconds;
             return leg;

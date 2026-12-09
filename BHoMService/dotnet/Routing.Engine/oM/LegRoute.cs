@@ -34,6 +34,9 @@ namespace BH.oM.Routing
         [Description("Bends in Path, risers included. Each is an elbow fitting.")]
         public virtual int Elbows { get; set; }
 
+        [Description("Times the leg crosses an earlier leg of the run, each charged the crossover penalty.")]
+        public virtual int Crossovers { get; set; }
+
         [Description("Walls and beams the leg crosses, in path order.")]
         public virtual List<Crossing> Crossings { get; set; } = new List<Crossing>();
 
