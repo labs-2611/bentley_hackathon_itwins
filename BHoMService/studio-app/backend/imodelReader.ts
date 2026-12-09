@@ -1,5 +1,5 @@
 import type { IModelDb } from "@itwin/core-backend";
-import { Placement3d, QueryRowFormat } from "@itwin/core-common";
+import { Placement3d, QueryBinder, QueryRowFormat } from "@itwin/core-common";
 import { Point3d, Range3d, YawPitchRollAngles } from "@itwin/core-geometry";
 import type { Point2, Point3, Polygon, RoutingColumn, RoutingLinearElement, RoutingSpace, RoutingWarning } from "../common/RoutingContract";
 import { jsonPathValue, loadRoutingConfig, type RoutingConfig, spaceAspects, spaceFieldValues, spaceTier } from "./routingConfig";
@@ -11,6 +11,7 @@ import { jsonPathValue, loadRoutingConfig, type RoutingConfig, spaceAspects, spa
 /** One element row: placement and parsed JsonProperties. */
 export interface ElementRow {
   id: string;
+  parentId?: string;
   label?: string;
   code?: string;
   json: unknown;
@@ -35,20 +36,22 @@ export interface BuildingLayout {
 }
 
 /** Rounds to 1 µm so floating-point noise from transforms doesn't reach the JSON. */
-const round = (v: number) => Math.round(v * 1e6) / 1e6 + 0;
+export const round = (v: number) => Math.round(v * 1e6) / 1e6 + 0;
 const xy = (p: Point3d): Point2 => [round(p.x), round(p.y)];
 
 /** ECSQL returns points as { X, Y, Z }. */
 const toPoint3 = (p?: Record<string, number>): Point3 | undefined => p ? [p.X, p.Y, p.Z] : undefined;
 
-/** Element rows of one class, in id order. The class name was checked by loadRoutingConfig, so it is safe in ECSQL. */
-export async function queryElements(db: IModelDb, className: string): Promise<ElementRow[]> {
-  const ecsql = `SELECT ECInstanceId id, UserLabel label, CodeValue code, JsonProperties json, Origin origin, Yaw yaw, Pitch pitch, Roll roll, BBoxLow low, BBoxHigh high FROM ${className} ORDER BY ECInstanceId`;
+/** Element rows of one class, in id order; with where, only those whose JsonProperties hold that value at that path.
+ * The class name was checked by loadRoutingConfig, so it is safe in ECSQL; the path and value are bound. */
+export async function queryElements(db: IModelDb, className: string, where?: { path: string; equals: string }): Promise<ElementRow[]> {
+  const filter = where ? "WHERE json_extract(JsonProperties, ?) = ?" : "";
+  const ecsql = `SELECT ECInstanceId id, Parent.Id parentId, UserLabel label, CodeValue code, JsonProperties json, Origin origin, Yaw yaw, Pitch pitch, Roll roll, BBoxLow low, BBoxHigh high FROM ${className} ${filter} ORDER BY ECInstanceId`;
   const rows: ElementRow[] = [];
-  for await (const row of db.createQueryReader(ecsql, undefined, { rowFormat: QueryRowFormat.UseECSqlPropertyNames })) {
+  for await (const row of db.createQueryReader(ecsql, where ? QueryBinder.from([where.path, where.equals]) : undefined, { rowFormat: QueryRowFormat.UseECSqlPropertyNames })) {
     const value = row.toRow();
     rows.push({
-      id: value.id, label: value.label, code: value.code,
+      id: value.id, parentId: value.parentId, label: value.label, code: value.code,
       json: value.json ? JSON.parse(value.json) : undefined,
       origin: toPoint3(value.origin) ?? [0, 0, 0],
       yaw: value.yaw ?? 0, pitch: value.pitch ?? 0, roll: value.roll ?? 0,

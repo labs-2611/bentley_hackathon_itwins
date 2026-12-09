@@ -1,25 +1,11 @@
 import * as fs from "fs";
-import * as os from "os";
-import * as path from "path";
 import { IModelHost, StandaloneDb } from "@itwin/core-backend";
 import type { Point3, Polygon } from "../../common/RoutingContract";
 import { type BuildingLayout, centrelineOf, type ElementRow, footprintOf, placementOf, readBuildingElements } from "../imodelReader";
+import { cacheDirFor, liveBim, oldBim, openTempCopy } from "./testData";
 
-// Offline reader tests on temp copies of test-data files; each block is skipped when its file is missing.
-// liveBim: snapshot of the live iModel "Arc Drawing - BHoM routing" (tools/snapshot-briefcase); expectations are for changeset 7.
-// oldBim: copy of the original Arch/Arc Drawing.bim, which predates User A's ArcRouting schema.
-const liveBim = path.resolve(__dirname, "../../../test-data/Arc Drawing - live.bim");
-const oldBim = path.resolve(__dirname, "../../../test-data/Arc Drawing - copy.bim");
-// Its own IModelHost cache: jest runs test files in parallel, and two hosts sharing a cache folder lock each other out.
-const cacheDir = path.join(os.tmpdir(), "bhom-routing-cache-reader");
-
-/** Copies a test-data file to a temp standalone file, so the source is never opened or changed. */
-function openTempCopy(source: string): { db: StandaloneDb; file: string } {
-  const file = path.join(os.tmpdir(), `arc-reader-${Date.now()}-${path.basename(source).replace(/\W+/g, "-")}`);
-  fs.copyFileSync(source, file);
-  StandaloneDb.convertToStandalone(file);
-  return { db: StandaloneDb.openFile(file), file };
-}
+// Offline reader tests on temp copies of the test iModels.
+const cacheDir = cacheDirFor("reader");
 
 /** Signed area in plan: positive for counter-clockwise. */
 const signedArea = (polygon: Polygon) =>

@@ -188,7 +188,14 @@ The iModel `0bbafb07-5647-40e1-8cbb-bf393844055b` in the iTwin "Test". It was cr
   - An iModel without the `ArcRouting` schema gives one `aspectClassMissing` warning and uses the JSON values. The old `.bim` copy is tested this way (16 / 5 / 2 / 2).
 - **The origin marker is the Valve + PipingPort pair.** The Valve (`routingOrigin`) identifies the equipment and the system. Its child PipingPort (`routingOutlet`) is the exact connection point, and is the BIS `DistributionPort` concept. Take the position from the port's Placement origin. If there's no port, fall back to the Valve's `outlet` property, then to its bounding-box centre. Never use the Valve's Placement origin, which is 0,0,0.
 - **Stop markers follow the same pattern.** The Valve has `routingStop` and its child PipingPort has `routingStopInlet`. Take the position from the port's Placement origin, then the Valve's `inlet`, then its bounding-box centre. Find the Space by point-in-footprint; `spaceId` is only a cross-check, because only some Spaces (rooms and the two cross corridors) carry `arc.spaceId`.
-- **Select markers by `arcRole`, never by class alone.** 13 Valves now share the class. ECSQL: `json_extract(JsonProperties, '$.arc.arcRole') = 'routingStop'`.
+- **Select markers by `arcRole`, never by class alone.** 13 Valves now share the class. ECSQL: `json_extract(JsonProperties, '$.arc.arcRole') = 'routingStop'`. Markers of other systems (`arc.system`) are ignored.
+- **The FP riser is both start and end.** There is no `routingReturn` marker, so the request has no `return` and the loop closes at the riser's outlet port.
+- Read from the live snapshot (`buildRoutingRequest`):
+  - The origin is at (7, 18, 1) in Plant / riser.
+  - All 12 stops are positioned by their inlet ports, at z = 1.0, and each lies in the Space its `arc.spaceId` names.
+  - The only warnings are three `stopInProhibitedSpace`, for S1, S2 and S3.
+  - `stopId` is `arc.routingStopId` (e.g. `routing-stop-44-mxg0am1y`), and the label "S1" is the stop's `name`.
+  - Marker warnings: `markerPositionFallback` (no port), `markerNoPosition`, `markerOutsideSpaces`, `markerSpaceMismatch` (`arc.spaceId` disagrees with the footprint; the footprint wins) and `stopNoId`. A missing origin, more than one origin or return, or no stops throws an error.
 
 **Mapping to routing tiers:**
 
@@ -362,11 +369,11 @@ phase0-results.md    Phase 0 evidence: commands, output, timings
 contract/            routing-request.schema.json + routing-request.example.json, routing-response.schema.json + example
 studio-app/          scaffolded with: npx @itwin/studio-apps-cli@latest apps init --name=bhom-routing --template=viewer
                      (the CLI names the folder after --name; renamed to studio-app, app id stays bhom-routing)
-  backend/           index.ts (activateBackend, IpcHandler), helperClient.ts, routingConfig.ts, imodelReader.ts, ductWriter.ts
+  backend/           index.ts (activateBackend, IpcHandler), helperClient.ts, routingConfig.ts, imodelReader.ts, routingRequest.ts, ductWriter.ts
                      briefcaseSpike.ts (Phase 0; replaced by imodelReader/ductWriter)
     tests/           jest: offline tests on a .bim copy and the published helper (spikes.test.ts),
                      contract schemas (contract.test.ts, contractSchemas.ts: ajv helper), routingConfig.test.ts,
-                     imodelReader.test.ts (reader on a temp copy of Arc Drawing)
+                     imodelReader.test.ts, routingRequest.test.ts (on temp copies of the test iModels; testData.ts)
   frontend/          index.tsx, RoutingWidget.tsx (service, mode, penalties, run, results), decorators
                      RoutingSpikeWidget.tsx (Phase 0; replaced by RoutingWidget)
   common/            RoutingIpc.ts (IPC interface), RoutingContract.ts (contract TS types)
@@ -452,7 +459,7 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
 - **Live test data — done.** `tools/snapshot-briefcase` makes the snapshot from Curtis's local briefcase (see "Test case").
 - `backend/imodelReader.ts` grows out of Phase 0's `briefcaseSpike.ts` read code (ECSQL, selection by `arcRole`). It's tested with jest on a local copy in `test-data/`, the same way as `backend/tests/spikes.test.ts`.
   - **Spaces, Walls, Beams and Columns — done** (`readBuildingElements`): footprints, centrelines, tiers (from the `ArcRouting` aspect) and the floor extent, driven by `routing.config.json`. It's tested on the live snapshot, with a JSON-fallback test on the old copy. See "Reading rules".
-  - Markers (origin, outlet, stops, inlets) and assembling the `RoutingRequest` are next.
+  - **Markers and the `RoutingRequest` — done** (`backend/routingRequest.ts`, `buildRoutingRequest`): the origin and stops from their ports, their Spaces by point-in-footprint, and config defaults for the system, grid and penalties. On the live snapshot the request validates against the schema. See "Reading rules".
 - `tools/dump-request` uses that reader to produce `test-data/arc-request.json`. The helper can then be developed and tested without Studio.
 
 **Phase 2: routing helper (C#).**
