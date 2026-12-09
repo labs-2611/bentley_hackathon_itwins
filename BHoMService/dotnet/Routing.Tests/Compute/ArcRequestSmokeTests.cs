@@ -44,6 +44,8 @@ namespace BH.Tests.Engine.Routing.Compute
                 Assert.That(response.Segments, Has.Count.EqualTo(response.Legs.Sum(l => l.Path.Count - 1)));
                 Assert.That(response.Segments.Sum(s => s.Length), Is.EqualTo(response.Totals.Length).Within(1e-6));
                 Assert.That(response.Segments.Select(s => (s.Kind, s.Section.Diameter)), Is.All.EqualTo((OutputKind.Pipe, (double?)0.1)));
+                Assert.That(response.Segments.Where(s => Enumerable.Range(0, 3).Count(i => System.Math.Abs(s.Start[i] - s.End[i]) > 1e-9) > 1), Is.Empty,
+                    "No diagonals: every pipe runs along x, y or z.");
                 Assert.That(response.Fittings, Has.Count.EqualTo(response.Totals.Counts.Elbows));
                 Assert.That(response.Penetrations, Has.Count.EqualTo(response.Totals.Counts.WallPenetrations + response.Totals.Counts.BeamPenetrations));
             });

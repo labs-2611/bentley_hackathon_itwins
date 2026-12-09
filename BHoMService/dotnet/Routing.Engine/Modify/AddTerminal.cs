@@ -18,11 +18,13 @@ namespace BH.Engine.Routing
         /***************************************************/
 
         [Description("Adds a marker to a RoutingGraph as the start or end of a search. The marker gets its own node at its plan position on the routing plane, \n" +
-            "linked to the grid nodes at the corners of its grid cell in its own Space (up to 4; the nearest node when the cell has none), and to every direction copy of them in a turn-expanded graph. \n" +
-            "Each link costs its length × the Space's multiplier, plus any wall or beam it crosses. \n" +
+            "linked to the grid nodes at the corners of its grid cell in its own Space (up to 4; the nearest node when the cell has none). \n" +
+            "No link is diagonal: a link is one straight piece when the marker is in line with the node, otherwise an L of two axis-aligned pieces \n" +
+            "through a bend node, offered x first and y first. In a turn-expanded graph a link reaches only the direction copy it arrives in, \n" +
+            "and its bend costs the elbow penalty. Each piece costs its length × the Space's multiplier, plus any wall or beam it crosses. \n" +
             "Stop exception: a marker in a prohibited Space gets a spur, a single straight line of nodes at most one grid spacing apart, \n" +
-            "from the marker to the closest point (BHoM ClosestPoint) on the parts of the Space's boundary that adjoin a routable Space with grid nodes. \n" +
-            "The spur is costed at the low multiplier, and its end links to the nearest grid nodes in that neighbouring Space. \n" +
+            "along +x, -x, +y or -y to the first boundary edge that adjoins a routable Space with grid nodes, taking the shortest. \n" +
+            "The spur is costed at the low multiplier, and its end links on to the nearest grid nodes in that neighbouring Space, never back along the spur, and with an elbow where a link turns off it. \n" +
             "Changes the graph in place: a RoutingGraph is built for one search, so it is not copied.")]
         [Input("graph", "The routing graph of one search.")]
         [Input("terminal", "The marker: origin, return or stop.")]
@@ -48,9 +50,10 @@ namespace BH.Engine.Routing
 
             MEPNode junction = node;
             int linkSpace = space;
+            int heading = -1;
             if (grid.Spaces[space].Tier == Tier.Prohibited)
             {
-                Point boundary = SpurEnd(grid, space, position, out linkSpace);
+                Point boundary = SpurEnd(grid, space, position, out linkSpace, out heading);
                 if (boundary == null)
                 {
                     BH.Engine.Base.Compute.RecordError($"{terminal.Name} is in prohibited Space '{grid.Spaces[space].Name}', and no part of its boundary adjoins a routable Space with grid nodes.");
@@ -72,8 +75,8 @@ namespace BH.Engine.Routing
                 result.OpenedSpaceId = grid.Spaces[space].Id;
             }
 
-            // Link to the corners of the grid cell the marker is in: up to 4, and only one when it sits on a grid point.
-            // So no link jumps over a grid point or cuts across a cell. Fall back to the nearest node when the cell has none.
+            // Link to the corners of the grid cell the junction is in: up to 4, and only one when it sits on a grid point.
+            // So no link jumps over a grid point or runs beyond its cell. Fall back to the nearest node when the cell has none.
             List<int> candidates = Enumerable.Range(0, grid.IsNode.Length)
                 .Where(k => grid.IsNode[k] && grid.SpaceIndex[k] == linkSpace)
                 .ToList();
@@ -83,17 +86,13 @@ namespace BH.Engine.Routing
                 .ToList();
             if (nearest.Count == 0)
                 nearest = candidates.OrderBy(k => grid.Position(k).SquareDistance(junction.Position)).Take(1).ToList();
-            if (nearest.Count == 0)
+
+            Dictionary<(double, double), MEPNode> bends = new Dictionary<(double, double), MEPNode>();
+            int links = nearest.Sum(k => graph.LinkToGridNode(junction, heading, k, isStart, bends));
+            if (links == 0)
             {
                 BH.Engine.Base.Compute.RecordError($"{terminal.Name}: Space '{grid.Spaces[linkSpace].Name}' has no grid nodes to link to.");
                 return null;
-            }
-
-            int states = graph.TurnExpanded ? 4 : 1;
-            foreach (int k in nearest)
-            {
-                for (int d = 0; d < states; d++)
-                    graph.Link(junction, graph.Nodes[k * states + d], model.Multiplier[k], isStart);
             }
 
             return result;
@@ -103,59 +102,156 @@ namespace BH.Engine.Routing
         /**** Private Methods                           ****/
         /***************************************************/
 
-        // Links the terminal side to the grid side: outward (terminal side first) for a start, inward for an end.
-        private static void Link(this RoutingGraph graph, MEPNode terminalSide, MEPNode gridSide, double multiplier, bool outward)
+        // Links the junction (the marker, or the end of its spur) to grid node k by axis-aligned pieces: one straight piece when they are in line,
+        // otherwise an L through a bend node, x first and y first. Bend nodes are shared by the links of one junction.
+        // After a spur (heading 0-3), the piece at the junction must not run back along the spur, and turning off it costs an elbow; -1 leaves it free.
+        // Turn-expanded: a start link reaches only the copy of k it arrives in; an end link leaves every copy that can turn into it, an elbow when it turns.
+        // Returns the number of links added.
+        private static int LinkToGridNode(this RoutingGraph graph, MEPNode junction, int heading, int k, bool outward, Dictionary<(double, double), MEPNode> bends)
         {
-            (MEPNode from, MEPNode to) = outward ? (terminalSide, gridSide) : (gridSide, terminalSide);
-            graph.AddRelation(from, to, graph.Model.SegmentCost(from.Position, to.Position, multiplier));
+            double tolerance = BH.oM.Geometry.Tolerance.Distance;
+            Point j = junction.Position;
+            Point g = graph.Model.Grid.Position(k);
+            double multiplier = graph.Model.Multiplier[k];
+            int states = graph.TurnExpanded ? 4 : 1;
+            bool sameRow = Math.Abs(g.Y - j.Y) <= tolerance;
+            bool sameColumn = Math.Abs(g.X - j.X) <= tolerance;
+
+            // On the grid point: any heading, free.
+            if (sameRow && sameColumn)
+            {
+                for (int d = 0; d < states; d++)
+                    graph.Link(junction, graph.Nodes[k * states + d], multiplier, outward);
+                return 1;
+            }
+
+            List<Point> corners = sameRow || sameColumn
+                ? new List<Point> { null }
+                : new List<Point> { new Point { X = g.X, Y = j.Y, Z = g.Z }, new Point { X = j.X, Y = g.Y, Z = g.Z } };
+
+            int added = 0;
+            foreach (Point corner in corners)
+            {
+                // Directions of travel from the junction towards the grid node: the piece at the junction, and the piece at the node.
+                int first = Direction(j, corner ?? g);
+                int last = Direction(corner ?? j, g);
+                if (heading >= 0 && first == (heading ^ 1))
+                    continue;
+                int junctionElbow = heading >= 0 && first != heading ? 1 : 0;
+
+                MEPNode terminalSide = junction;
+                if (corner != null)
+                {
+                    (double, double) key = (Math.Round(corner.X, 9), Math.Round(corner.Y, 9));
+                    if (!bends.TryGetValue(key, out terminalSide))
+                    {
+                        terminalSide = new MEPNode { Position = corner, Name = $"{junction.Name} bend" };
+                        graph.Graph.Entities[terminalSide.BHoM_Guid] = terminalSide;
+                        // Inward, the path turns at the bend on its way to the junction.
+                        graph.Link(junction, terminalSide, multiplier, outward, junctionElbow + (outward ? 0 : 1));
+                        bends[key] = terminalSide;
+                    }
+                }
+
+                if (outward)
+                {
+                    int elbows = corner == null ? junctionElbow : 1;
+                    graph.Link(terminalSide, graph.Nodes[k * states + (graph.TurnExpanded ? last : 0)], multiplier, true, elbows);
+                }
+                else
+                {
+                    // Leaving k heading back towards the junction, the reverse of last (d ^ 1 is the opposite direction). Arriving heading last would mean reversing.
+                    for (int d = 0; d < states; d++)
+                    {
+                        if (graph.TurnExpanded && d == last)
+                            continue;
+                        int elbows = (graph.TurnExpanded && d != (last ^ 1) ? 1 : 0) + (corner == null ? junctionElbow : 0);
+                        graph.Link(terminalSide, graph.Nodes[k * states + d], multiplier, false, elbows);
+                    }
+                }
+
+                added++;
+            }
+
+            return added;
         }
 
         /***************************************************/
 
-        // Closest point on the boundary parts of a prohibited Space that adjoin a routable Space with grid nodes.
-        private static Point SpurEnd(GridModel grid, int space, Point position, out int outsideSpace)
+        // Links the terminal side to the grid side: outward (terminal side first) for a start, inward for an end.
+        // Elbows are added only in a turn-expanded graph.
+        private static void Link(this RoutingGraph graph, MEPNode terminalSide, MEPNode gridSide, double multiplier, bool outward, int elbows = 0)
+        {
+            (MEPNode from, MEPNode to) = outward ? (terminalSide, gridSide) : (gridSide, terminalSide);
+            CostBreakdown cost = graph.Model.SegmentCost(from.Position, to.Position, multiplier);
+            double elbow = graph.TurnExpanded ? elbows * graph.Model.Penalties.Elbow : 0;
+            graph.AddRelation(from, to, cost with { Elbow = cost.Elbow + elbow, Total = cost.Total + elbow });
+        }
+
+        /***************************************************/
+
+        // Grid direction of an axis-aligned move: 0 east (+X), 1 west (-X), 2 north (+Y), 3 south (-Y), as in Query.Neighbour.
+        private static int Direction(Point from, Point to)
+        {
+            double dx = to.X - from.X;
+            double dy = to.Y - from.Y;
+            if (Math.Abs(dx) >= Math.Abs(dy))
+                return dx > 0 ? 0 : 1;
+
+            return dy > 0 ? 2 : 3;
+        }
+
+        /***************************************************/
+
+        // Where a spur leaves a prohibited Space: straight from the marker along +x, -x, +y or -y to the first boundary edge it meets,
+        // kept only when half a grid spacing beyond it lies in a routable Space with grid nodes. The shortest of the four.
+        private static Point SpurEnd(GridModel grid, int space, Point position, out int outsideSpace, out int direction)
         {
             List<double[]> footprint = grid.Spaces[space].Footprint;
             List<Polyline> outlines = grid.Spaces.Select(s => s.Footprint.ToPolyline(grid.Z)).ToList();
             HashSet<int> spacesWithNodes = new HashSet<int>(Enumerable.Range(0, grid.IsNode.Length).Where(k => grid.IsNode[k]).Select(k => grid.SpaceIndex[k]));
+            double reach = footprint.Max(p => p[0]) - footprint.Min(p => p[0]) + footprint.Max(p => p[1]) - footprint.Min(p => p[1]) + grid.Spacing;
+            List<Line> edges = Enumerable.Range(0, footprint.Count)
+                .Select(i => new Line
+                {
+                    Start = new Point { X = footprint[i][0], Y = footprint[i][1], Z = grid.Z },
+                    End = new Point { X = footprint[(i + 1) % footprint.Count][0], Y = footprint[(i + 1) % footprint.Count][1], Z = grid.Z }
+                })
+                .Where(e => e.Length() >= BH.oM.Geometry.Tolerance.Distance)
+                .ToList();
 
             Point best = null;
             double bestDistance = double.PositiveInfinity;
             outsideSpace = -1;
-            for (int i = 0; i < footprint.Count; i++)
+            direction = -1;
+            Vector[] steps = { Vector.XAxis, -Vector.XAxis, Vector.YAxis, -Vector.YAxis };
+            for (int d = 0; d < 4; d++)
             {
-                double[] a = footprint[i];
-                double[] b = footprint[(i + 1) % footprint.Count];
-                double length = Math.Sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]));
-                if (length < BH.oM.Geometry.Tolerance.Distance)
+                Line ray = new Line { Start = position, End = position + steps[d] * reach };
+                Point exit = null;
+                double exitDistance = double.PositiveInfinity;
+                foreach (Line edge in edges)
+                {
+                    Point hit = ray.LineIntersection(edge);
+                    double distance = hit == null ? double.PositiveInfinity : hit.Distance(position);
+                    if (distance > BH.oM.Geometry.Tolerance.Distance && distance < exitDistance)
+                    {
+                        exit = hit;
+                        exitDistance = distance;
+                    }
+                }
+
+                if (exit == null || exitDistance >= bestDistance)
                     continue;
 
-                Line edge = new Line
-                {
-                    Start = new Point { X = a[0], Y = a[1], Z = grid.Z },
-                    End = new Point { X = b[0], Y = b[1], Z = grid.Z }
-                };
-                Point closest = edge.ClosestPoint(position);
-
-                // Footprints are counter-clockwise, so the outward normal of edge a → b is (dy, -dx). Probe half a grid spacing out.
-                double probeDistance = grid.Spacing / 2 / length;
-                Point probe = new Point
-                {
-                    X = closest.X + (b[1] - a[1]) * probeDistance,
-                    Y = closest.Y - (b[0] - a[0]) * probeDistance,
-                    Z = grid.Z
-                };
-                int outside = grid.Spaces.SpaceIndex(probe, outlines);
+                int outside = grid.Spaces.SpaceIndex(exit + steps[d] * (grid.Spacing / 2), outlines);
                 if (outside < 0 || grid.Spaces[outside].Tier == Tier.Prohibited || !spacesWithNodes.Contains(outside))
                     continue;
 
-                double distance = closest.Distance(position);
-                if (distance < bestDistance)
-                {
-                    best = closest;
-                    bestDistance = distance;
-                    outsideSpace = outside;
-                }
+                best = exit;
+                bestDistance = exitDistance;
+                outsideSpace = outside;
+                direction = d;
             }
 
             return best;

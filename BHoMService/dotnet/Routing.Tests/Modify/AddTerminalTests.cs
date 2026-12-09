@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using BH.Engine.Routing;
 using BH.oM.Analytical.Elements;
+using BH.oM.Analytical.Graph;
 using BH.oM.Geometry;
 using BH.oM.Routing;
 using BH.Routing.Contract;
@@ -17,25 +18,32 @@ namespace BH.Tests.Engine.Routing.Modify
         /**** Test Methods                              ****/
         /***************************************************/
 
-        [TestCase(false, 4)]
-        [TestCase(true, 16)]
-        public void AddTerminal_OpenRoom_LinksToTheCornersOfItsCell(bool turnExpanded, int relations)
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AddTerminal_OpenRoom_LShapedLinksToTheCornersOfItsCell(bool turnExpanded)
         {
             RoutingGraph graph = Graph(Layout(true, Space(0, 0, 5, 5, Tier.Preferred, "0xa")), turnExpanded);
             int before = graph.Graph.Relations.Count;
 
             TerminalNode terminal = graph.AddTerminal(Terminal("T", 2.3, 2.6, "0xa"), true);
 
-            List<(double, double)> targets = graph.Graph.Relations.Skip(before)
-                .Select(r => graph.Graph.Entities[r.Target])
-                .Cast<BH.oM.MEP.System.Node>()
-                .Select(n => (n.Position.X, n.Position.Y))
-                .Distinct()
-                .ToList();
-            Assert.That(graph.Graph.Relations.Count - before, Is.EqualTo(relations));
-            Assert.That(targets, Is.EquivalentTo(new[] { (1.5, 2.5), (2.5, 2.5), (1.5, 3.5), (2.5, 3.5) }));
-            Assert.That(terminal.OpenedSpaceId, Is.Null);
-            Assert.That(terminal.Spur, Is.Empty);
+            List<IRelation> links = graph.Graph.Relations.Skip(before).ToList();
+            List<IRelation> toGrid = links.Where(r => GridIndex(graph, r.Target) >= 0).ToList();
+            List<(double, double)> bends = links.Where(r => r.Source == terminal.Node.BHoM_Guid).Select(r => Xy(Position(graph, r.Target))).ToList();
+            Assert.Multiple(() =>
+            {
+                // The marker's axis lines meet the cell's edges at four bend nodes, each leading on to the two corners on that edge.
+                Assert.That(links, Has.Count.EqualTo(4 + 8));
+                Assert.That(bends, Is.EquivalentTo(new[] { (1.5, 2.6), (2.5, 2.6), (2.3, 2.5), (2.3, 3.5) }), "Bends sit exactly on the cell edges and the marker's axis lines.");
+                Assert.That(toGrid.Select(r => Xy(Position(graph, r.Target))).Distinct(), Is.EquivalentTo(new[] { (1.5, 2.5), (2.5, 2.5), (1.5, 3.5), (2.5, 3.5) }));
+                Assert.That(links.Where(r => !IsAxisAligned(Position(graph, r.Source), Position(graph, r.Target))), Is.Empty, "No diagonal links.");
+                Assert.That(toGrid.Select(r => graph.Costs[(r.Source, r.Target)].Elbow), Is.All.EqualTo(turnExpanded ? 2 : 0), "The bend is an elbow.");
+                if (turnExpanded)
+                    Assert.That(toGrid.Where(r => GridIndex(graph, r.Target) % 4 != Direction(Position(graph, r.Source), Position(graph, r.Target))), Is.Empty,
+                        "Each link reaches only the direction copy it arrives in.");
+                Assert.That(terminal.OpenedSpaceId, Is.Null);
+                Assert.That(terminal.Spur, Is.Empty);
+            });
         }
 
         /***************************************************/
@@ -61,10 +69,10 @@ namespace BH.Tests.Engine.Routing.Modify
 
             graph.AddTerminal(Terminal("T", 1.9, 1.0, "0xa"), false);
 
-            List<double> sourceX = graph.Graph.Relations.Skip(before)
-                .Select(r => ((BH.oM.MEP.System.Node)graph.Graph.Entities[r.Source]).Position.X)
-                .ToList();
-            Assert.That(sourceX, Is.EqualTo(new[] { 1.5, 1.5 }), "The cell's corners at x = 2.5 are in the other Space.");
+            List<IRelation> links = graph.Graph.Relations.Skip(before).ToList();
+            Assert.That(links.Where(r => GridIndex(graph, r.Source) >= 0).Select(r => Position(graph, r.Source).X), Is.All.EqualTo(1.5),
+                "The cell's corners at x = 2.5 are in the other Space.");
+            Assert.That(links.SelectMany(r => new[] { Position(graph, r.Source).X, Position(graph, r.Target).X }), Is.All.LessThan(2));
         }
 
         /***************************************************/
@@ -77,9 +85,9 @@ namespace BH.Tests.Engine.Routing.Modify
 
             CostBreakdown cost = Route(graph, Terminal("A", 0.7, 0.6, "0xa"), Terminal("B", 4.2, 4.4, "0xa"), out double reference, out _, out _);
 
+            // No diagonals, so in an open room the path is as long as the Manhattan distance.
             Assert.That(cost.Total, Is.EqualTo(reference).Within(1e-9));
-            // Terminal links run straight to the nearest grid nodes, so they may be diagonal: the bound is the straight distance.
-            Assert.That(cost.Length, Is.GreaterThanOrEqualTo(System.Math.Sqrt(3.5 * 3.5 + 3.8 * 3.8)));
+            Assert.That(cost.Length, Is.EqualTo(3.5 + 3.8).Within(1e-9));
         }
 
         /***************************************************/
@@ -103,6 +111,27 @@ namespace BH.Tests.Engine.Routing.Modify
                 Assert.That(cost.Wall, Is.EqualTo(5), "The room's wall, crossed once where the spur meets the boundary.");
                 Assert.That(cost.Room, Is.EqualTo((4 - 1) * 1.7).Within(1e-9), "The spur at the low multiplier; the corridor is preferred.");
                 Assert.That(cost.Total, Is.EqualTo(reference).Within(1e-9));
+            });
+        }
+
+        /***************************************************/
+
+        [Test]
+        public void AddTerminal_SpurEndingInLineWithGridNodes_TurnsOffItWithAnElbow()
+        {
+            // Without the half-spacing offset the corridor's top row of nodes lies on the room's boundary, where the spur ends.
+            RoutingGraph graph = Graph(SpurLayout(false), true);
+            int before = graph.Graph.Relations.Count;
+
+            TerminalNode terminal = graph.AddTerminal(Terminal("S", 3.3, 3.7, "0xd"), true);
+
+            List<IRelation> links = graph.Graph.Relations.Skip(before).Where(r => GridIndex(graph, r.Target) >= 0).ToList();
+            Assert.Multiple(() =>
+            {
+                Assert.That(Xy(terminal.Spur.Last()), Is.EqualTo((3.3, 2.0)).Within(1e-9));
+                Assert.That(links.Select(r => Xy(Position(graph, r.Source))), Is.All.EqualTo((3.3, 2.0)), "Straight from the spur's end along the row, with no bend.");
+                Assert.That(links.Select(r => Xy(Position(graph, r.Target))), Is.EquivalentTo(new[] { (3.0, 2.0), (4.0, 2.0) }));
+                Assert.That(links.Select(r => graph.Costs[(r.Source, r.Target)].Elbow), Is.All.EqualTo(2), "Turning off the spur is an elbow.");
             });
         }
 
@@ -154,9 +183,9 @@ namespace BH.Tests.Engine.Routing.Modify
         /***************************************************/
 
         // A preferred corridor along the south of a prohibited room, with a wall between them. The room's west and north edges are the outer walls.
-        private static RoutingRequest SpurLayout()
+        private static RoutingRequest SpurLayout(bool offsetHalfSpacing = true)
         {
-            return Layout(true, Space(0, 0, 10, 2, Tier.Preferred, "0xc"), Space(0, 2, 10, 8, Tier.Prohibited, "0xd")) with
+            return Layout(offsetHalfSpacing, Space(0, 0, 10, 2, Tier.Preferred, "0xc"), Space(0, 2, 10, 8, Tier.Prohibited, "0xd")) with
             {
                 Walls = new List<RoutingLinearElement> { Wall(0, 2, 10, 2, "0x21") }
             };
@@ -180,6 +209,8 @@ namespace BH.Tests.Engine.Routing.Modify
             reference = BH.Engine.Routing.Compute.ReferenceShortestPathCost(graph.Graph, start.Node, end.Node);
 
             Assert.That(result?.Relations, Is.Not.Null.And.Not.Empty, "BHoM A* found no path.");
+            List<Point> path = result.Path.Select(n => ((BH.oM.MEP.System.Node)n).Position).ToList();
+            Assert.That(Enumerable.Range(1, path.Count - 1).Where(i => !IsAxisAligned(path[i - 1], path[i])), Is.Empty, "No diagonal pieces.");
             return graph.PathCost(result.Relations);
         }
 
@@ -188,6 +219,38 @@ namespace BH.Tests.Engine.Routing.Modify
         private static (double, double) Xy(Point point)
         {
             return (point.X, point.Y);
+        }
+
+        /***************************************************/
+
+        private static Point Position(RoutingGraph graph, System.Guid node)
+        {
+            return ((BH.oM.MEP.System.Node)graph.Graph.Entities[node]).Position;
+        }
+
+        /***************************************************/
+
+        // Index into RoutingGraph.Nodes, or -1 for a marker, spur or bend node.
+        private static int GridIndex(RoutingGraph graph, System.Guid node)
+        {
+            return System.Array.FindIndex(graph.Nodes, n => n != null && n.BHoM_Guid == node);
+        }
+
+        /***************************************************/
+
+        private static bool IsAxisAligned(Point a, Point b)
+        {
+            return System.Math.Abs(a.X - b.X) < 1e-9 || System.Math.Abs(a.Y - b.Y) < 1e-9;
+        }
+
+        /***************************************************/
+
+        // 0 east, 1 west, 2 north, 3 south, as RoutingGraph.Nodes orders the direction copies.
+        private static int Direction(Point from, Point to)
+        {
+            if (System.Math.Abs(to.X - from.X) > System.Math.Abs(to.Y - from.Y))
+                return to.X > from.X ? 0 : 1;
+            return to.Y > from.Y ? 2 : 3;
         }
 
         /***************************************************/
