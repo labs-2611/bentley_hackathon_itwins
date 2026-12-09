@@ -1,12 +1,51 @@
-import { StudioHost } from "@itwin/studio-apps-backend-api";
+import { IpcHandler } from "@itwin/core-backend";
 import { Logger } from "@itwin/core-bentley";
+import { StudioHost } from "@itwin/studio-apps-backend-api";
 import { LOG_CATEGORY } from "../common/Constants";
+import { type BriefcaseReadResult, type BriefcaseWriteResult, type HelperSpikeResult, ROUTING_CHANNEL, type RoutingIpcInterface } from "../common/RoutingIpc";
+import { readBriefcase, writeTestBox } from "./briefcaseSpike";
+import { HelperClient } from "./helperClient";
+
+const helper = new HelperClient();
+
+class RoutingIpcHandler extends IpcHandler implements RoutingIpcInterface {
+  public get channelName() {
+    return StudioHost.appChannel(ROUTING_CHANNEL);
+  }
+
+  public async runHelper(size: number): Promise<HelperSpikeResult> {
+    const started = Date.now();
+    const response = await helper.request({ op: "route", size });
+    const { appInstallationDir } = await StudioHost.getLocations();
+    return { helperPath: helper.helperPath, appInstallationDir, spawnMs: helper.spawnMs, roundTripMs: Date.now() - started, response };
+  }
+
+  public async readBriefcase(): Promise<BriefcaseReadResult> {
+    return readBriefcase(activeBriefcase());
+  }
+
+  public async writeTestBox(): Promise<BriefcaseWriteResult> {
+    return writeTestBox(activeBriefcase());
+  }
+}
+
+function activeBriefcase() {
+  const db = StudioHost.getActiveBriefcase();
+  if (!db)
+    throw new Error("No active briefcase: open an iModel in Curtis first.");
+  return db;
+}
+
+let unregister: (() => void) | undefined;
 
 export async function activateBackend() {
   const { productVersion } = StudioHost.runtimeInfo();
-  Logger.logInfo(LOG_CATEGORY, `Hello World from iTwin Studio ${productVersion}!`);
+  Logger.logInfo(LOG_CATEGORY, `BHoM routing backend activated in iTwin Studio ${productVersion}`);
+  unregister = RoutingIpcHandler.register();
 }
 
 export async function deactivateBackend() {
-  Logger.logInfo(LOG_CATEGORY, "Goodbye!");
+  helper.stop();
+  unregister?.();
+  Logger.logInfo(LOG_CATEGORY, "BHoM routing backend deactivated");
 }

@@ -1,9 +1,10 @@
 import { LOCALE_NAMESPACE } from "../common/Constants";
 import { IModelApp, type IModelConnection } from "@itwin/core-frontend";
 import { SvgVisibilityShow } from "@itwin/itwinui-icons-react";
-import { UiFramework } from "@itwin/appui-react";
+import { UiFramework, UiItemsManager } from "@itwin/appui-react";
 import React from "react";
-import { getFrontstageProvider } from "./ViewerFrontstage";
+import { frontstageId, getFrontstageProvider } from "./ViewerFrontstage";
+import { getRoutingSpikeProvider } from "./RoutingSpikeWidget";
 import { StudioApp } from "@itwin/studio-apps-frontend-api";
 
 const SidebarButtonId = `${LOCALE_NAMESPACE}:viewer`;
@@ -13,6 +14,9 @@ export async function activateFrontend(): Promise<void> {
   await IModelApp.localization.registerNamespace(LOCALE_NAMESPACE);
   const viewerFrontstage = getFrontstageProvider();
   UiFramework.frontstages.addFrontstage(viewerFrontstage);
+  const spikeProvider = getRoutingSpikeProvider();
+  UiItemsManager.register(spikeProvider, { stageIds: [frontstageId] });
+  listeners.push(() => UiItemsManager.unregister(spikeProvider.id));
 
   // Add a button to the sidebar navigation panel. Once user clicks on it, the app activates it's own frontstage.
   StudioApp.addSidebarButton({

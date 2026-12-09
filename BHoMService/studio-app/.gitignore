@@ -9,3 +9,7 @@ node_modules
 
 # packaged app
 *.zip
+
+# published routing helper (pnpm build:helper)
+assets/helper
+*.tsbuildinfo

@@ -1,0 +1,7 @@
+# .NET build output
+dotnet/**/bin/
+dotnet/**/obj/
+
+# generated iModel copies (Arch/Arc Drawing.bim stays the read-only source)
+test-data/*.bim
+test-data/*.bim-*
