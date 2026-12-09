@@ -9,7 +9,7 @@ Three people share a workflow:
 
 The aim is a working **hackathon demo**: one floor and one service run. The run starts at the plant room, visits several required stops (HVAC terminals, sprinklers), prefers corridors, avoids no-go rooms, and returns to the plant room. It uses a custom (non-BIS) conversion and is structured so it can later become a proper BHoM Toolkit.
 
-**Test case:** `bentley_hackathon_itwins/Arch/Arc Drawing.bim`, User A's sample "Fire protection routing sample", which now includes 12 routing stops. See "Test case" below.
+**Test case:** the live iModel **"Arc Drawing - BHoM routing"** in the iTwin "Test", which User A edits directly. It was created from `Arch/Arc Drawing.bim`, User A's "Fire protection routing sample" with 12 routing stops. Offline tests use a local snapshot of it (see "Test case" below). The `.bim` copy is no longer the test case.
 
 **Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is in progress: the request and response contract and `routing.config.json` are done (see "Data contract" and "Routing configuration"), and the reader reads Spaces, Walls, Beams and Columns.
 
@@ -140,17 +140,32 @@ Curtis (iTwin Studio)
   - Merge collinear segments, then turn each run into a `BH.oM.MEP.System.Duct` for air systems or a `BH.oM.MEP.System.Pipe` for water systems such as fire protection, chosen by the marker's `system` value. Both have `StartPoint`, `EndPoint` and `SectionProperty`.
   - Count elbows and penetrations for the results panel.
 
-## Test case: `Arc Drawing.bim`
+## Test case: "Arc Drawing - BHoM routing" (live iModel)
 
-A local snapshot iModel (about 2 MB). Inspected read-only from copies, with SQLite and with ECSQL through `@itwin/core-backend`. Single floor (L1), 60 × 38 m. User A's commits "Added Routing Stop Elements" and "Added Secondary Structure" added the stops listed below. The counts in the table still match; whatever "Secondary Structure" changed doesn't show up in the class counts.
+The iModel `0bbafb07-5647-40e1-8cbb-bf393844055b` in the iTwin "Test". It was created in Phase 0 from `Arch/Arc Drawing.bim` (User A's commits "Added Routing Stop Elements" and "Added Secondary Structure"), and **User A now edits it live**. Single floor (L1), 60 × 38 m.
+
+**Offline snapshot for tests and tools.** `tools/snapshot-briefcase` copies the local briefcase that Curtis keeps (`%LOCALAPPDATA%\iModelJs\imodels\<id>\briefcases\Studio\`, plus its `-wal`) to `test-data/Arc Drawing - live.bim` and converts the copy to standalone.
+- It needs no token and makes no iTwin Platform call, but Curtis must have opened the iModel and pulled the changes you want.
+- The jest expectations are pinned to the snapshot they were written against, currently **changeset 7** (`4cebc101…`). After refreshing the snapshot, a failing test means User A's data changed.
+- The `Arc Drawing - copy.bim` of the original file is now used only by the Phase 0 spike tests.
+
+**Changes in the live iModel since `Arc Drawing.bim`** (changeset 7):
+- A new schema **`ArcRouting` 1.0.0** adds the `SpaceRouting` aspect (an `ElementUniqueAspect`, owned through `SpaceOwnsRouting`) on all 25 Spaces. Its properties are `routeClassification` and `ClassifiedBy`. It's the "Space Routing" group in the Properties panel.
+  - `routeClassification` uses the **strict string enumeration `RoutingClassification`**: `route` ("Route allowed"), `conditional` ("Conditional") and `no-route` ("No route").
+  - Unclassified is not a value, so an unclassified Space has an empty property or no aspect.
+  - `JsonProperties.arc.routeClassification` is still kept in step (all 25 agree). `spaceUse` exists only in `JsonProperties.arc`.
+- **Open office is now `no-route`** (`ClassifiedBy` "Arc manual edit"), so S3 is in a no-route Space.
+- 2 `ArchitecturalPhysical:Furniture` elements (a chair in Open office and a table in Clean lab) and our 2 Phase 0 "Spike B test box" elements. Neither is needed for routing.
+- Walls, Beams, Columns and the 26 marker elements are unchanged.
 
 **Models:** "Arc Physical" (`PhysicalModel`) and "Arc Spatial" (`SpatialLocationModel`).
 
-**Schemas present:** ArchitecturalPhysical, StructuralPhysical, BuildingSpatial, SpatialComposition, PipeworkPhysical, DistributionSystems, Generic, AecUnits.
+**Schemas present:** ArchitecturalPhysical, StructuralPhysical, BuildingSpatial, SpatialComposition, PipeworkPhysical, DistributionSystems, Generic, AecUnits, and `ArcRouting` in the live iModel.
 
 | Role | BIS class | Count | Data under `JsonProperties.arc` | Geometry |
 |---|---|---|---|---|
 | Space | `BuildingSpatial:Space` | 25 | `spaceUse` (`corridor` / `room`), `routeClassification` (`route` / `conditional` / `no-route`), `area`, `name`, `storeyElementId` | rectangles, z 0–3.6 |
+| Space routing | `ArcRouting:SpaceRouting` aspect (live iModel) | 25 | none: schema properties `routeClassification` (enumeration as above) and `ClassifiedBy` | none |
 | Wall | `ArchitecturalPhysical:Wall` | 49 | `thickness` 0.2, `height` 3.6 | full height, axis-aligned, 1.5 m gaps for doorways |
 | Beam | `StructuralPhysical:Beam` | 11 | `width` 0.3, `depth` 0.6, `tier`, `gridLabel` A–K | all run N–S at x = 0, 6, … 60, full depth, z 3.0–3.6 |
 | Column | `StructuralPhysical:Column` | 44 | `size` 0.35, `gridRef` (e.g. `B/2`) | at grid intersections, full height |
@@ -176,9 +191,9 @@ A local snapshot iModel (about 2 MB). Inspected read-only from copies, with SQLi
 | `spaceUse` + `routeClassification` | Tier | Spaces in the sample |
 |---|---|---|
 | `corridor` + `route` | Preferred | perimeters, cross corridors, passages |
-| `room` + `route` | High | Open office, Plant / riser, Workplace, Support, Served zone |
+| `room` + `route` | High | Plant / riser, Workplace, Support, Served zone |
 | `conditional` | Low | Meeting suite, Meeting rooms |
-| `no-route` | Prohibited | Clean lab, Secure archive |
+| `no-route` | Prohibited | Clean lab, Secure archive, Open office (since changeset 7) |
 
 These rules are the `spaces.tierRules` in `routing.config.json`, tried in order. A Space that matches none gets `defaultTier` (`high`), and the reader adds a warning.
 
@@ -187,10 +202,10 @@ These rules are the `spaces.tierRules` in `routing.config.json`, tried in order.
 
   | Tier | Stops |
   |---|---|
-  | `route` rooms | S3 Open office, S5 Workplace, S6 Served zone, S7 Support |
+  | `route` rooms | S5 Workplace, S6 Served zone, S7 Support |
   | `conditional` | S4 Meeting suite, S8 Meeting rooms |
   | corridors | S9 and S12 South cross corridor, S10 and S11 North cross corridor |
-  | **`no-route`** | **S1 Clean lab** and **S2 Secure archive**, which exercise the stop exception twice |
+  | **`no-route`** | **S1 Clean lab**, **S2 Secure archive** and **S3 Open office**, which exercise the stop exception three times |
 - **Beams cross every east–west route**, once every 6 m. The north–south passages (x 0–2, 19–21, 37–39, 58–60) are free of beams. That makes `beamPenetrationPenalty` the most influential user input, and it's worth demoing a sweep of it.
 - **Height.** Beam soffits are at 3.0 m and the L2 slab soffit at 3.3 m. The ceiling element (3.55–3.6) sits inside the slab, which looks like a modelling slip, so there's no clear void below the beams. **Default routing height: 3.15 m** (in the beam zone, consistent with the penetration model). It's a user input. The origin outlet is at 1.0 m, so the route needs a vertical rise from 1.0 m to the routing height.
 - **The system is `fire-protection`**, so the output is pipework (`BH.oM.MEP.System.Pipe`), not ductwork.
@@ -363,7 +378,9 @@ dotnet/
 tools/
   create-imodel/     Node script: creates an iModel in an iTwin from a local .bim baseline (iModels API, token from env)
   dump-request/      Node script: opens a .bim snapshot, runs the same reader as the app, writes a RoutingRequest JSON
-test-data/           local copies of Arc Drawing.bim (git-ignored), arc-request.json (committed)
+  snapshot-briefcase/  Node script: copies Curtis's local briefcase of the live iModel to test-data as a standalone .bim
+test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Arc Drawing - copy.bim (Phase 0 spikes),
+                     both git-ignored; arc-request.json (committed)
 ```
 
 `Routing.Engine` follows BHoM conventions (static partial `Create`/`Query`/`Compute`/`Convert`, `[Description]` attributes). That keeps the later move to a BHoM Toolkit easy.
@@ -425,7 +442,8 @@ test-data/           local copies of Arc Drawing.bim (git-ignored), arc-request.
 **Phase 1: contract and test data.**
 - **Request and response contract — done.** Schemas, examples, TS types and jest checks. See "Data contract".
 - **`routing.config.json` — done.** Pre-filled with the test case's mapping: classes, `arc.*` JSON paths, tier rules, the origin, outlet, stop and inlet rules, systems and defaults. It has a checked, typed loader. See "Routing configuration".
-- **Use `Arch/Arc Drawing.bim` as the test case** instead of building a seed floor plan. Its 12 stops cover every tier, including two `no-route` stops, so **no test stops need adding**. Add a stop to a copy only if a test needs `sequence`.
+- **Use the live iModel "Arc Drawing - BHoM routing" as the test case**, through its local snapshot `test-data/Arc Drawing - live.bim`, instead of building a seed floor plan. Its 12 stops cover every tier, including three `no-route` stops (changeset 7), so **no test stops need adding**. Add a stop to a copy only if a test needs `sequence`.
+- **Live test data — done.** `tools/snapshot-briefcase` makes the snapshot from Curtis's local briefcase (see "Test case").
 - `backend/imodelReader.ts` grows out of Phase 0's `briefcaseSpike.ts` read code (ECSQL, selection by `arcRole`). It's tested with jest on a local copy in `test-data/`, the same way as `backend/tests/spikes.test.ts`.
   - **Spaces, Walls, Beams and Columns — done** (`readBuildingElements`): footprints, centrelines, tiers and the floor extent, driven by `routing.config.json`. See "Reading rules".
   - Markers (origin, outlet, stops, inlets) and assembling the `RoutingRequest` are next.
