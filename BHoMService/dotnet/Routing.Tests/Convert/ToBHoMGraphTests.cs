@@ -1,10 +1,13 @@
+using System;
 using System.Linq;
 using BH.Engine.Routing;
+using BH.oM.Analytical.Elements;
 using BH.oM.Analytical.Graph;
 using BH.oM.Routing;
 using BH.Routing.Contract;
 using NUnit.Framework;
 using static BH.Tests.Engine.Routing.Layouts;
+using AQuery = BH.Engine.Analytical.Query;
 using MEPNode = BH.oM.MEP.System.Node;
 
 namespace BH.Tests.Engine.Routing.Convert
@@ -58,6 +61,39 @@ namespace BH.Tests.Engine.Routing.Convert
         }
 
         /***************************************************/
+
+        [TestCase(false, 8.0, 0.0)]
+        [TestCase(true, 10.0, 2.0)]
+        public void AStarShortestPath_OpenRoomCornerToCorner_CostMatchesReference(bool turnExpanded, double total, double elbow)
+        {
+            // 5 × 5 open room: 8 m corner to corner; the turn-expanded graph takes the single-elbow L.
+            RoutingGraph graph = Graph(Layout(true, Space(0, 0, 5, 5, Tier.Preferred)), turnExpanded);
+
+            CostBreakdown cost = AStarCost(graph, 0, 24, out double reference);
+
+            Assert.That(cost.Total, Is.EqualTo(total).Within(1e-9));
+            Assert.That(cost.Elbow, Is.EqualTo(elbow).Within(1e-9));
+            Assert.That(cost.Total, Is.EqualTo(reference).Within(1e-9));
+        }
+
+        /***************************************************/
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AStarShortestPath_ArcRequestAt2m_RecomputedCostIsTheReferenceOptimum(bool turnExpanded)
+        {
+            // From (7, 17) in Plant / riser to (57, 35) in the Meeting suite, across walls, beams and tiers.
+            RoutingRequest request = BH.Engine.Routing.Convert.ToRoutingRequest(TestData.Read("test-data/arc-request.json"));
+            GridModel grid = BH.Engine.Routing.Create.GridModel(request, 2);
+            RoutingGraph graph = BH.Engine.Routing.Create.PenaltyModel(grid, request).ToBHoMGraph(turnExpanded);
+
+            CostBreakdown cost = AStarCost(graph, 3 + 8 * 30, 28 + 17 * 30, out double reference);
+
+            Assert.That(cost.Total, Is.EqualTo(reference).Within(1e-9));
+            Assert.That(cost.Total, Is.EqualTo(cost.Length + cost.Room + cost.Elbow + cost.Wall + cost.Beam + cost.Reuse).Within(1e-9));
+        }
+
+        /***************************************************/
         /**** Private Methods                           ****/
         /***************************************************/
 
@@ -72,6 +108,39 @@ namespace BH.Tests.Engine.Routing.Convert
         {
             IRelation relation = graph.Graph.Relations.FirstOrDefault(r => r.Source == from.BHoM_Guid && r.Target == to.BHoM_Guid);
             return relation?.Weight ?? double.NaN;
+        }
+
+        /***************************************************/
+
+        // Runs BHoM A* between two grid points through zero-length virtual terminals joined to every state of each point.
+        private static CostBreakdown AStarCost(RoutingGraph graph, int from, int to, out double reference)
+        {
+            MEPNode start = Terminal(graph, from, true);
+            MEPNode end = Terminal(graph, to, false);
+
+            ShortestPathResult result = AQuery.AStarShortestPath(graph.Graph, start, end);
+            reference = BH.Engine.Routing.Compute.ReferenceShortestPathCost(graph.Graph, start, end);
+
+            Assert.That(result?.Relations, Is.Not.Null.And.Not.Empty, "BHoM A* found no path.");
+            return graph.PathCost(result.Relations);
+        }
+
+        /***************************************************/
+
+        private static MEPNode Terminal(RoutingGraph graph, int k, bool outgoing)
+        {
+            int states = graph.TurnExpanded ? 4 : 1;
+            MEPNode terminal = new MEPNode { Position = graph.Model.Grid.Position(k), Name = outgoing ? "start" : "end" };
+            graph.Graph.Entities[terminal.BHoM_Guid] = terminal;
+            for (int d = 0; d < states; d++)
+            {
+                Guid state = graph.Nodes[k * states + d].BHoM_Guid;
+                (Guid source, Guid target) = outgoing ? (terminal.BHoM_Guid, state) : (state, terminal.BHoM_Guid);
+                graph.Graph.Relations.Add(new Relation { Source = source, Target = target, Weight = 1 });
+                graph.Costs[(source, target)] = new CostBreakdown();
+            }
+
+            return terminal;
         }
 
         /***************************************************/

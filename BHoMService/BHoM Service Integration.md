@@ -250,6 +250,11 @@ Penalty names in this section map to the contract's `penalties` fields: `wallPen
    - `Query.EdgeCost(model, from, to)` returns the edge's `CostBreakdown`: `Room` = (higher multiplier of the two points − 1) × length, plus `Wall` and `Beam` per crossing. Elbow and reuse are added by the graph builder. A prohibited Space's points take the `low` multiplier, used only on the stop spur.
    - On `arc-request.json` the South cross corridor row (y = 13.5) crosses the 9 beams at x = 6 … 54 and no walls.
 4. **Elbows.** Use the direction-expanded graph as above, with `elbowPenalty` (a user input) added on any change of direction.
+   - `Convert.ToBHoMGraph(penaltyModel, turnExpanded)` builds the BHoM `Graph` of MEP `Node`s for one search, returned as a `RoutingGraph` (`BH.oM.Routing`).
+     - Plain: one node per grid node and a Relation each way along each edge.
+     - Turn-expanded: one node per grid node and arrival direction (index 4k + d: east, west, north, south). Going straight costs the edge, turning adds `elbow`, and reversing has no Relation. A 3 × 3 room gives 36 nodes and 72 Relations.
+   - `RoutingGraph.Costs` holds each Relation's `CostBreakdown`, whose `Total` equals its length × `Weight`. `Query.PathCost(graph, result.Relations)` sums a path part by part, so `ShortestPathResult.Cost` is never used.
+   - The graph is rebuilt for each search. Occupancy (chunk 8) and terminals (chunk 5) are added when a leg's graph is built.
 5. **Fixed penalties become weights.** BHoM A* works out cost only as `length × weight`, so every fixed penalty is folded into the edge weight: `weight = roomMultiplier + (wall + beam + elbow + crossover penalties) / edgeLength`. That keeps weight ≥ 1 and the A* heuristic valid. In code this is `Query.Weight(cost)` = `Total / Length`, with every part already in the edge's `CostBreakdown`.
 6. **Markers become terminals.** Each marker becomes its own node at its exact XY position (at routing height), taken from its PipingPort (see "Reading rules"). In the turn-aware graph it joins every direction copy of its neighbour points. It links to the nearest valid grid points **in the same Space** (up to 4), at cost `distance × room multiplier`. The pipe or duct therefore ends exactly where User A wants it to plug in. The vertical segment from the marker's real height (e.g. 1.0 m at the riser) to the routing height is added as a straight riser segment in the output.
 
@@ -297,7 +302,7 @@ Penalty names in this section map to the contract's `penalties` fields: `wallPen
 
   Real legs are shorter, and removed nodes (walls, columns, prohibited rooms) shrink the graph, so expect less. The panel shows per-leg progress.
 - A 0.5 m grid on the 60 × 38 m sample would be about 37,000 turn-aware nodes. The timings above grow about 10× for every 4× more nodes, which suggests about 20 s per worst-case leg, or several minutes for a full run. So it isn't a default.
-- **Our own heap-based A* isn't needed for the demo.** It stays a stretch goal for the cost matrix only. Spike C's reference Dijkstra (`Compute.ReferenceShortestPathCost`) is reused in tests to check BHoM's paths are optimal.
+- **Our own heap-based A* isn't needed for the demo.** It stays a stretch goal for the cost matrix only. Spike C's reference Dijkstra now lives in `Routing.Engine` as `Compute.ReferenceShortestPathCost`, and tests use it to check BHoM's paths are optimal. On the test case's 2 m grid, plain and turn-expanded, BHoM A*'s recomputed cost from Plant / riser to the Meeting suite equals the reference optimum.
 
 **Result** (per run):
 - the stop order
@@ -502,7 +507,8 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
   - Chunk 1c, response records — done. `contract/routing-response.example.json` round-trips through `RoutingResponse` unchanged, and an unknown property gives null.
   - Chunk 2, routing grid — done. `GridModel`, `Create.GridModel`, `Query.Position` and `Convert.ToPolyline`, tested on small layouts (offset, edges, prohibited Space, column clearance and height) and on `arc-request.json`.
   - Chunk 3, penalty model — done. `PenaltyModel`, `Crossing`, `Create.PenaltyModel`, `Query.EdgeCost`, `Query.Crossings` and `Query.Weight`, tested on wall, doorway, beam height, tier and validation cases, and on `arc-request.json` (every weight ≥ 1).
-  - To do, one reviewable chunk each: 4 ToBHoMGraph and TurnExpansion, 5 terminals and the no-route stop spur, 6 LegRouter, 7 CostMatrix and TourOrder, 8 occupancy rules, 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
+  - Chunk 4, BHoM graph — done. `RoutingGraph`, `Convert.ToBHoMGraph` (plain and turn-expanded), `Query.Neighbour`, `Query.PathCost` and `Compute.ReferenceShortestPathCost`. Tested on graph structure and weights, on corner-to-corner A* in an open room (8 m plain; 10 = 8 m + one elbow, turn-expanded), and on `arc-request.json` against the reference.
+  - To do, one reviewable chunk each: 5 terminals and the no-route stop spur, 6 LegRouter, 7 CostMatrix and TourOrder, 8 occupancy rules, 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
 
 **Phase 3: Studio app.**
 - **Backend:**
