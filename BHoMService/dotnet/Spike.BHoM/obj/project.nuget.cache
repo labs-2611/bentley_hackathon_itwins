@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "dgSpecHash": "D8J3AaA8VXg=",
+  "dgSpecHash": "9Pj8DcAcTGw=",
   "success": true,
   "projectFilePath": "C:\\Users\\pnugent\\Documents\\GitHub\\bentley_hackathon_itwins\\BHoMService\\dotnet\\Spike.BHoM\\Spike.BHoM.csproj",
   "expectedPackageFiles": [
@@ -71,7 +71,10 @@
     "C:\\Users\\pnugent\\.nuget\\packages\\system.speech\\5.0.0\\system.speech.5.0.0.nupkg.sha512",
     "C:\\Users\\pnugent\\.nuget\\packages\\system.text.encoding.codepages\\5.0.0\\system.text.encoding.codepages.5.0.0.nupkg.sha512",
     "C:\\Users\\pnugent\\.nuget\\packages\\system.threading.accesscontrol\\5.0.0\\system.threading.accesscontrol.5.0.0.nupkg.sha512",
-    "C:\\Users\\pnugent\\.nuget\\packages\\system.windows.extensions\\5.0.0\\system.windows.extensions.5.0.0.nupkg.sha512"
+    "C:\\Users\\pnugent\\.nuget\\packages\\system.windows.extensions\\5.0.0\\system.windows.extensions.5.0.0.nupkg.sha512",
+    "C:\\Users\\pnugent\\.nuget\\packages\\microsoft.netcore.app.runtime.win-x64\\9.0.23\\microsoft.netcore.app.runtime.win-x64.9.0.23.nupkg.sha512",
+    "C:\\Users\\pnugent\\.nuget\\packages\\microsoft.windowsdesktop.app.runtime.win-x64\\9.0.23\\microsoft.windowsdesktop.app.runtime.win-x64.9.0.23.nupkg.sha512",
+    "C:\\Users\\pnugent\\.nuget\\packages\\microsoft.aspnetcore.app.runtime.win-x64\\9.0.23\\microsoft.aspnetcore.app.runtime.win-x64.9.0.23.nupkg.sha512"
   ],
   "logs": []
 }
