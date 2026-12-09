@@ -18,7 +18,7 @@ namespace BH.Engine.Routing
         /***************************************************/
 
         [Description("Adds a marker to a RoutingGraph as the start or end of a search. The marker gets its own node at its plan position on the routing plane, \n" +
-            "linked to the nearest grid nodes (up to 4) in its own Space, and to every direction copy of them in a turn-expanded graph. \n" +
+            "linked to the grid nodes at the corners of its grid cell in its own Space (up to 4; the nearest node when the cell has none), and to every direction copy of them in a turn-expanded graph. \n" +
             "Each link costs its length × the Space's multiplier, plus any wall or beam it crosses. \n" +
             "Stop exception: a marker in a prohibited Space gets a spur, a single straight line of nodes at most one grid spacing apart, \n" +
             "from the marker to the closest point (BHoM ClosestPoint) on the parts of the Space's boundary that adjoin a routable Space with grid nodes. \n" +
@@ -72,11 +72,17 @@ namespace BH.Engine.Routing
                 result.OpenedSpaceId = grid.Spaces[space].Id;
             }
 
-            List<int> nearest = Enumerable.Range(0, grid.IsNode.Length)
+            // Link to the corners of the grid cell the marker is in: up to 4, and only one when it sits on a grid point.
+            // So no link jumps over a grid point or cuts across a cell. Fall back to the nearest node when the cell has none.
+            List<int> candidates = Enumerable.Range(0, grid.IsNode.Length)
                 .Where(k => grid.IsNode[k] && grid.SpaceIndex[k] == linkSpace)
-                .OrderBy(k => grid.Position(k).SquareDistance(junction.Position))
-                .Take(4)
                 .ToList();
+            double limit = grid.Spacing - BH.oM.Geometry.Tolerance.Distance;
+            List<int> nearest = candidates
+                .Where(k => Math.Abs(grid.Position(k).X - junction.Position.X) < limit && Math.Abs(grid.Position(k).Y - junction.Position.Y) < limit)
+                .ToList();
+            if (nearest.Count == 0)
+                nearest = candidates.OrderBy(k => grid.Position(k).SquareDistance(junction.Position)).Take(1).ToList();
             if (nearest.Count == 0)
             {
                 BH.Engine.Base.Compute.RecordError($"{terminal.Name}: Space '{grid.Spaces[linkSpace].Name}' has no grid nodes to link to.");

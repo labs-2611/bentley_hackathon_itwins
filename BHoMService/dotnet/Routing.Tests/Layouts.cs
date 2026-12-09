@@ -84,6 +84,14 @@ namespace BH.Tests.Engine.Routing
 
         /***************************************************/
 
+        // A marker 1 m above the floor, like the test case's ports.
+        public static RoutingTerminal Terminal(string name, double x, double y, string spaceId, double z = 1.0)
+        {
+            return new RoutingTerminal { Id = "0x50", Name = name, Position = new[] { x, y, z }, PositionSource = PositionSource.Port, SpaceId = spaceId };
+        }
+
+        /***************************************************/
+
         public static List<double[]> Rectangle(double x0, double y0, double x1, double y1)
         {
             return new List<double[]> { new[] { x0, y0 }, new[] { x1, y0 }, new[] { x1, y1 }, new[] { x0, y1 } };

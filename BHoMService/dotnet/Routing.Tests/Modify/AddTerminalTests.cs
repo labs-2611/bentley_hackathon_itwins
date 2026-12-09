@@ -19,7 +19,7 @@ namespace BH.Tests.Engine.Routing.Modify
 
         [TestCase(false, 4)]
         [TestCase(true, 16)]
-        public void AddTerminal_OpenRoom_LinksToTheFourNearestNodes(bool turnExpanded, int relations)
+        public void AddTerminal_OpenRoom_LinksToTheCornersOfItsCell(bool turnExpanded, int relations)
         {
             RoutingGraph graph = Graph(Layout(true, Space(0, 0, 5, 5, Tier.Preferred, "0xa")), turnExpanded);
             int before = graph.Graph.Relations.Count;
@@ -33,9 +33,22 @@ namespace BH.Tests.Engine.Routing.Modify
                 .Distinct()
                 .ToList();
             Assert.That(graph.Graph.Relations.Count - before, Is.EqualTo(relations));
-            Assert.That(targets, Is.EquivalentTo(new[] { (2.5, 2.5), (1.5, 2.5), (2.5, 3.5), (2.5, 1.5) }));
+            Assert.That(targets, Is.EquivalentTo(new[] { (1.5, 2.5), (2.5, 2.5), (1.5, 3.5), (2.5, 3.5) }));
             Assert.That(terminal.OpenedSpaceId, Is.Null);
             Assert.That(terminal.Spur, Is.Empty);
+        }
+
+        /***************************************************/
+
+        [Test]
+        public void AddTerminal_OnAGridPoint_LinksOnlyToThatNode()
+        {
+            RoutingGraph graph = Graph(Layout(true, Space(0, 0, 5, 5, Tier.Preferred, "0xa")), false);
+            int before = graph.Graph.Relations.Count;
+
+            graph.AddTerminal(Terminal("T", 2.5, 2.5, "0xa"), true);
+
+            Assert.That(graph.Graph.Relations.Count - before, Is.EqualTo(1));
         }
 
         /***************************************************/
@@ -51,8 +64,7 @@ namespace BH.Tests.Engine.Routing.Modify
             List<double> sourceX = graph.Graph.Relations.Skip(before)
                 .Select(r => ((BH.oM.MEP.System.Node)graph.Graph.Entities[r.Source]).Position.X)
                 .ToList();
-            Assert.That(sourceX, Has.Count.EqualTo(4));
-            Assert.That(sourceX, Is.All.LessThan(2));
+            Assert.That(sourceX, Is.EqualTo(new[] { 1.5, 1.5 }), "The cell's corners at x = 2.5 are in the other Space.");
         }
 
         /***************************************************/
@@ -155,13 +167,6 @@ namespace BH.Tests.Engine.Routing.Modify
         private static RoutingGraph Graph(RoutingRequest request, bool turnExpanded)
         {
             return BH.Engine.Routing.Create.PenaltyModel(BH.Engine.Routing.Create.GridModel(request, 1), request).ToBHoMGraph(turnExpanded);
-        }
-
-        /***************************************************/
-
-        private static RoutingTerminal Terminal(string name, double x, double y, string spaceId)
-        {
-            return new RoutingTerminal { Id = "0x50", Name = name, Position = new[] { x, y, 1.0 }, PositionSource = PositionSource.Port, SpaceId = spaceId };
         }
 
         /***************************************************/
