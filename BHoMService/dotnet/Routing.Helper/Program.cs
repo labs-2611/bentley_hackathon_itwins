@@ -1,19 +1,142 @@
 using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json.Nodes;
+using BH.Engine.Routing;
+using BH.Routing.Contract;
 
 namespace BH.Routing.Helper
 {
+    // The routing helper the Studio app's backend spawns.
+    //   Routing.Helper --file <request.json>   routes one request and writes the response JSON to stdout
+    //   Routing.Helper --serve                 JSON-lines worker: one request per line on stdin, one response per line on stdout
+    // stdout is reserved for responses, so messages go to stderr.
     public static class Program
     {
         /***************************************************/
         /**** Public Methods                            ****/
         /***************************************************/
 
-        // Placeholder until the routing engine is in place: the --file CLI mode and the --serve JSON-lines worker come later in Phase 2.
-        // stdout is reserved for responses, so messages go to stderr.
         public static int Main(string[] args)
         {
-            Console.Error.WriteLine("Routing.Helper: no modes yet. --file <request.json> and --serve arrive later in Phase 2.");
+            // Load the bundled BHoM assemblies, so the extension methods BHoM's A* calls by reflection are found.
+            BH.Engine.Base.Compute.LoadAllAssemblies(AppContext.BaseDirectory);
+            return Run(args, Console.In, Console.Out, Console.Error);
+        }
+
+        /***************************************************/
+
+        // Exit codes: 0 routed (ok or partial), 1 failed, 2 bad arguments.
+        public static int Run(string[] args, TextReader input, TextWriter output, TextWriter error)
+        {
+            string mode = args.Length > 0 ? args[0] : "";
+            if (mode == "--file" && args.Length == 2)
+                return File(args[1], output, error);
+            if (mode == "--serve" && args.Length == 1)
+                return Serve(input, output, error);
+
+            error.WriteLine("Usage: Routing.Helper --file <request.json> | --serve");
             return 2;
+        }
+
+        /***************************************************/
+        /**** Private Methods                           ****/
+        /***************************************************/
+
+        private static int File(string path, TextWriter output, TextWriter error)
+        {
+            if (!System.IO.File.Exists(path))
+            {
+                error.WriteLine($"Request file not found: {path}");
+                return 2;
+            }
+
+            RoutingResponse response = Route(System.IO.File.ReadAllText(path));
+            output.WriteLine(response.ToJson());
+            if (response.Status == RunStatus.Failed)
+                error.WriteLine($"Routing failed: {response.Error}");
+
+            return response.Status == RunStatus.Failed ? 1 : 0;
+        }
+
+        /***************************************************/
+
+        // In:  {"id": 1, "op": "route", "request": {…}} | {"id": 2, "op": "ping"} | {"id": 3, "op": "shutdown"}
+        // Out: {"id": 1, "ok": true, "response": {…}} | {"id": 2, "ok": true, "helperDir": …, "bhomEngineFrom": …} | {"id": 3, "ok": true}
+        // ok is false, with an error, only when the line itself cannot be handled. A routing failure is a response with status "failed".
+        private static int Serve(TextReader input, TextWriter output, TextWriter error)
+        {
+            error.WriteLine("Routing.Helper serving on stdin/stdout");
+            string line;
+            while ((line = input.ReadLine()) != null)
+            {
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+
+                JsonObject reply = new JsonObject();
+                bool shutdown = false;
+                try
+                {
+                    JsonNode message = JsonNode.Parse(line);
+                    reply["id"] = message?["id"]?.DeepClone();
+                    string op = message?["op"]?.GetValue<string>() ?? "";
+                    switch (op)
+                    {
+                        case "route":
+                            JsonNode request = message["request"];
+                            if (request == null)
+                                throw new InvalidOperationException("A route message needs a request.");
+                            reply["ok"] = true;
+                            reply["response"] = JsonNode.Parse(Route(request.ToJsonString()).ToJson());
+                            break;
+                        case "ping":
+                            reply["ok"] = true;
+                            reply["helperDir"] = AppContext.BaseDirectory;
+                            reply["bhomEngineFrom"] = typeof(BH.Engine.Analytical.Query).Assembly.Location;
+                            reply["routingEngineFrom"] = typeof(BH.Engine.Routing.Compute).Assembly.Location;
+                            break;
+                        case "shutdown":
+                            reply["ok"] = true;
+                            shutdown = true;
+                            break;
+                        default:
+                            throw new InvalidOperationException($"Unknown op '{op}'. Expected route, ping or shutdown.");
+                    }
+                }
+                catch (Exception e)
+                {
+                    reply["ok"] = false;
+                    reply["error"] = e.Message;
+                }
+
+                output.WriteLine(reply.ToJsonString());
+                output.Flush();
+                if (shutdown)
+                    return 0;
+            }
+
+            return 0;
+        }
+
+        /***************************************************/
+
+        // A request that cannot be read gives a failed response with BHoM's reason, rather than no response.
+        private static RoutingResponse Route(string json)
+        {
+            RoutingRequest request = BH.Engine.Routing.Convert.ToRoutingRequest(json);
+            if (request != null)
+                return request.Route();
+
+            string reason = BH.Engine.Base.Query.CurrentEvents()
+                .LastOrDefault(e => e.Type == BH.oM.Base.Debugging.EventType.Error)?
+                .Message;
+            return new RoutingResponse
+            {
+                Status = RunStatus.Failed,
+                Error = $"The request could not be read: {reason ?? "invalid JSON"}",
+                Totals = new RoutingTotals { Cost = new CostBreakdown(), Counts = new RoutingCounts() },
+                Timings = new RoutingTimings()
+            };
         }
 
         /***************************************************/

@@ -665,6 +665,12 @@
           "BHoM.Engine": "[10.0.0-alpha.5.0, 10.0.0-alpha.5.0]"
         }
       },
+      "routing.helper": {
+        "type": "Project",
+        "dependencies": {
+          "Routing.Engine": "[1.0.0, )"
+        }
+      },
       "BHoM": {
         "type": "CentralTransitive",
         "requested": "[10.0.0-alpha.5.0, 10.0.0-alpha.5.0]",

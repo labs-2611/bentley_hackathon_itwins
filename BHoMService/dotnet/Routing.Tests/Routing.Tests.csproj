@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Routing.Engine\Routing.Engine.csproj" />
+    <ProjectReference Include="..\Routing.Helper\Routing.Helper.csproj" />
   </ItemGroup>
 
 </Project>

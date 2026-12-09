@@ -423,7 +423,7 @@ dotnet/
   global.json, nuget.config, Directory.Build.props (lock files)
   Directory.Packages.props   pins BHoM / BHoM.Engine 10.0.0-alpha.5.0
   Spike.BHoM/        Phase 0 console: self-test, --bench, --serve. Retired when Routing.Helper lands
-  Routing.Helper/    .NET 9 console: stdin/stdout JSON-lines loop and --file CLI mode (a placeholder `Main` for now)
+  Routing.Helper/    .NET 9 console: --file <request.json> (response JSON on stdout) and --serve (JSON lines: route, ping, shutdown)
   Routing.Engine/    net9.0. Contract/: C# contract records (BH.Routing.Contract). Convert/: contract JSON.
                      Later: RoutingGrid, PenaltyModel, ToBHoMGraph, TurnExpansion, CostMatrix, TourOrder,
                      LegRouter, TreeRouter, ToDucts (BHoM-style static classes in BH.Engine.Routing, objects in BH.oM.Routing)
@@ -556,7 +556,17 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
     - Result: order S8 S9 S7 S5 S6 S12 S11 S4 S10 S2 S1 S3, 281.6 m, cost 676.7, 77 elbows, 9 wall and 18 beam crossings, no crossovers. It takes about 2–3 s (matrix 0.3–0.4 s, legs 1.4–1.9 s), well under the estimate under "Speed controls".
     - **Beam crossings cannot fall on the test case.** Every beam at x = 6 … 54 spans the floor's full depth, the riser is at x = 7 and the stops reach x = 57. So the loop must cross the beams from x = 12 to 54 twice each (16), and S2's spur, which leaves Secure archive eastwards across the x = 30 beam, adds 2. 18 is the layout's minimum, and the route already has it. A beam penalty of 30 keeps 18 crossings and lengthens the route to 284.6 m.
     - So the beam-penalty behaviour is tested on a small layout with a gap at one end of the beam: at 3 the leg passes under the beam, at 30 it goes round. On `arc-request.json` the test checks that crossings don't rise.
-  - To do, one reviewable chunk each: 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
+  - Chunk 11, `Routing.Helper` — done.
+    - `--file <request.json>` writes the response as one JSON line on stdout. Exit codes: 0 when ok or partial, 1 when failed, 2 for bad arguments.
+    - `--serve` reads one JSON object per line on stdin and writes one per line on stdout, matched by `id`:
+      - `{"op": "route", "request": {…}}` gives `{"ok": true, "response": {…}}`.
+      - `ping` gives `helperDir`, `bhomEngineFrom` and `routingEngineFrom`, for the packaging checks.
+      - `shutdown` replies and exits.
+      - A line that can't be handled gives `ok: false` and an `error`. A routing failure is a response with status `failed`.
+    - A request that can't be read (bad JSON, other units) gives a failed response with BHoM's reason.
+    - `Program.Run` is tested in-process.
+    - From the command line, `Routing.Helper --file test-data/arc-request.json` gives status ok, 12 stops, 13 legs, 90 segments, 77 fittings, 27 penetrations and 281.6 m. Routing takes 2.1 s, but the process takes about 18 s, because the cold start (loading BHoM, JIT) dominates, as in Spike A. `--serve` pays it once.
+  - To do, one reviewable chunk each: 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
 
 **Phase 3: Studio app.**
 - **Backend:**
