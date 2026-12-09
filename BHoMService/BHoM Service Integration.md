@@ -233,7 +233,7 @@ Penalty names in this section map to the contract's `penalties` fields: `wallPen
    - Each point records its Space (`SpaceIndex`, or -1 outside every Space, kept even when the point isn't a node) and whether it is a node (`IsNode`). The tier comes from the Space. Spaces are tested in plan only.
    - A point strictly inside a Space belongs to it. A point on a shared edge (possible only without the half-spacing offset) belongs to a routable Space in preference to a prohibited one. Containment and distance use BHoM's `IsContaining(Polyline, …)` and `Distance(Point, Polyline)`.
    - On `arc-request.json` the 1 m grid has 60 × 38 points and 1,822 nodes; the 2 m grid has 30 × 19 points and 471 nodes. At these spacings no point falls within a column's clearance, and only the three prohibited Spaces remove nodes. Building the 1 m grid takes about 0.2 s.
-   - Later chunks add the multiplier (PenaltyModel), each edge's wall and beam crossings, and the occupancy flags.
+   - `PenaltyModel` (below) adds each point's multiplier and each edge's wall and beam crossings; occupancy comes later.
    - It is stored in our own compact arrays, not as a BHoM `Graph`. Each search gets a **BHoM `Graph` built from it** (`ToBHoMGraph(grid, filter, turnExpanded)`), which makes per-leg changes cheap (opening a room, occupancy rules) while BHoM stays the solver.
 2. **Room tiers to weight multipliers.** All are user inputs; these are the defaults:
 
@@ -245,9 +245,12 @@ Penalty names in this section map to the contract's `penalties` fields: `wallPen
    | `Prohibited` (no go) | excluded. See the stop exception below |
 
    An edge takes the higher multiplier of its two end points.
-3. **Walls and beams.** An edge that crosses a wall centreline gets `+ wallPenetrationPenalty`. An edge that crosses a beam centreline gets `+ beamPenetrationPenalty`. **Both are user inputs.** Crossing is tested with a 2D segment intersection. Doorway gaps carry no penalty.
+3. **Walls and beams.** An edge that crosses a wall centreline gets `+ wallPenetrationPenalty`. An edge that crosses a beam centreline gets `+ beamPenetrationPenalty`. **Both are user inputs.** Crossing is tested with a 2D segment intersection (BHoM `LineIntersection`, after a cheap bounding-box check). Doorway gaps carry no penalty. Only walls and beams whose `zMin`–`zMax` contains the routing height count.
+   - `Create.PenaltyModel(grid, request)` (`BH.oM.Routing.PenaltyModel`) stores each point's tier multiplier and, per east and north edge, the `Crossing`s: kind, element id and position, which later feed `penetrations`. Building it for the 1 m test-case grid takes about 0.2 s.
+   - `Query.EdgeCost(model, from, to)` returns the edge's `CostBreakdown`: `Room` = (higher multiplier of the two points − 1) × length, plus `Wall` and `Beam` per crossing. Elbow and reuse are added by the graph builder. A prohibited Space's points take the `low` multiplier, used only on the stop spur.
+   - On `arc-request.json` the South cross corridor row (y = 13.5) crosses the 9 beams at x = 6 … 54 and no walls.
 4. **Elbows.** Use the direction-expanded graph as above, with `elbowPenalty` (a user input) added on any change of direction.
-5. **Fixed penalties become weights.** BHoM A* works out cost only as `length × weight`, so every fixed penalty is folded into the edge weight: `weight = roomMultiplier + (wall + beam + elbow + crossover penalties) / edgeLength`. That keeps weight ≥ 1 and the A* heuristic valid.
+5. **Fixed penalties become weights.** BHoM A* works out cost only as `length × weight`, so every fixed penalty is folded into the edge weight: `weight = roomMultiplier + (wall + beam + elbow + crossover penalties) / edgeLength`. That keeps weight ≥ 1 and the A* heuristic valid. In code this is `Query.Weight(cost)` = `Total / Length`, with every part already in the edge's `CostBreakdown`.
 6. **Markers become terminals.** Each marker becomes its own node at its exact XY position (at routing height), taken from its PipingPort (see "Reading rules"). In the turn-aware graph it joins every direction copy of its neighbour points. It links to the nearest valid grid points **in the same Space** (up to 4), at cost `distance × room multiplier`. The pipe or duct therefore ends exactly where User A wants it to plug in. The vertical segment from the marker's real height (e.g. 1.0 m at the riser) to the routing height is added as a straight riser segment in the output.
 
 ## Multi-stop routing (plant room → stops → plant room)
@@ -498,7 +501,8 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
   - Chunk 1b, request records — done. `arc-request.json` and `contract/routing-request.example.json` round-trip through `RoutingRequest` unchanged; an unknown property or units other than metres give null.
   - Chunk 1c, response records — done. `contract/routing-response.example.json` round-trips through `RoutingResponse` unchanged, and an unknown property gives null.
   - Chunk 2, routing grid — done. `GridModel`, `Create.GridModel`, `Query.Position` and `Convert.ToPolyline`, tested on small layouts (offset, edges, prohibited Space, column clearance and height) and on `arc-request.json`.
-  - To do, one reviewable chunk each: 3 PenaltyModel, 4 ToBHoMGraph and TurnExpansion, 5 terminals and the no-route stop spur, 6 LegRouter, 7 CostMatrix and TourOrder, 8 occupancy rules, 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
+  - Chunk 3, penalty model — done. `PenaltyModel`, `Crossing`, `Create.PenaltyModel`, `Query.EdgeCost`, `Query.Crossings` and `Query.Weight`, tested on wall, doorway, beam height, tier and validation cases, and on `arc-request.json` (every weight ≥ 1).
+  - To do, one reviewable chunk each: 4 ToBHoMGraph and TurnExpansion, 5 terminals and the no-route stop spur, 6 LegRouter, 7 CostMatrix and TourOrder, 8 occupancy rules, 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
 
 **Phase 3: Studio app.**
 - **Backend:**
