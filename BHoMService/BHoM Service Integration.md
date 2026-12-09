@@ -11,7 +11,7 @@ The aim is a working **hackathon demo**: one floor and one service run. The run 
 
 **Test case:** the live iModel **"Arc Drawing - BHoM routing"** in the iTwin "Test", which User A edits directly. It was created from `Arch/Arc Drawing.bim`, User A's "Fire protection routing sample" with 12 routing stops. Offline tests use a local snapshot of it (see "Test case" below). The `.bim` copy is no longer the test case.
 
-**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2, the routing helper, is next.
+**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2, the routing helper, is in progress: the .NET projects are in (see "Phases → Phase 2").
 
 Decisions so far:
 - BHoM runs in a **local .NET helper process** that **ships inside the Studio app**. BHoM comes from **NuGet**, not from `C:\ProgramData\BHoM`.
@@ -388,10 +388,12 @@ dotnet/
   global.json, nuget.config, Directory.Build.props (lock files)
   Directory.Packages.props   pins BHoM / BHoM.Engine 10.0.0-alpha.5.0
   Spike.BHoM/        Phase 0 console: self-test, --bench, --serve. Retired when Routing.Helper lands
-  Routing.Helper/    .NET 9 console: stdin/stdout JSON-lines loop and --file CLI mode
-  Routing.Engine/    RoutingGrid, PenaltyModel, ToBHoMGraph, TurnExpansion, CostMatrix, TourOrder,
-                     LegRouter, TreeRouter, ToDucts (BHoM-style static classes)
-  Routing.Tests/     xUnit: tiny layouts with known answers
+  Routing.Helper/    .NET 9 console: stdin/stdout JSON-lines loop and --file CLI mode (a placeholder `Main` for now)
+  Routing.Engine/    net9.0. Contract/: C# contract records (BH.Routing.Contract) and Convert/: contract JSON, next.
+                     Later: RoutingGrid, PenaltyModel, ToBHoMGraph, TurnExpansion, CostMatrix, TourOrder,
+                     LegRouter, TreeRouter, ToDucts (BHoM-style static classes in BH.Engine.Routing, objects in BH.oM.Routing)
+  Routing.Tests/     NUnit 3, as BHoM's Test_Toolkit and BHoM_Engine tests use (namespace BH.Tests.Engine.Routing):
+                     contract round trips, then tiny layouts with known answers
 tools/
   create-imodel/     Node script: creates an iModel in an iTwin from a local .bim baseline (iModels API, token from env)
   dump-request/      Node script: opens a .bim snapshot, runs the same reader as the app, writes a RoutingRequest JSON
@@ -485,6 +487,11 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
   - test case smoke test: `arc-request.json` routes from the riser outlet at (7, 18) and visits all 12 stops. It enters Clean lab, Secure archive and Open office only on the legs to S1, S2 and S3, with a warning for each. Beam crossings fall as `penalties.beamPenetration` rises.
 - A CLI mode (`--file`) that reads a request JSON, so it can be tested without Studio. Its main input is `test-data/arc-request.json` from Phase 1.
 - C# records mirror the contract schemas, as `common/RoutingContract.ts` does; the schemas stay the source of truth.
+- **Test stack:** NUnit 3 (`NUnit` 3.14.0, `NUnit3TestAdapter` 6.4.0, `NUnit.Analyzers` 3.10.0, `Microsoft.NET.Test.Sdk` 18.13.0, pinned in `Directory.Packages.props`), matching BHoM's Test_Toolkit and BHoM_Engine `.ci/unit-tests`. The tests can then move into a Toolkit later. Test_Toolkit's `NUnitTest` base class isn't on NuGet, so a `[SetUpFixture]` calls `LoadAllAssemblies` instead. NUnit runs tests one at a time by default, which BHoM's static search state needs. No BHoM repository uses a Routing namespace, so `BH.Engine.Routing`, `BH.oM.Routing` and `BH.Tests.Engine.Routing` don't clash.
+- **No BHoM copyright headers** in the new C# files.
+- **Status:**
+  - Chunk 1a, skeleton — done. `Routing.Engine` (empty, references BHoM), `Routing.Helper` (placeholder `Main`) and `Routing.Tests`, which loads the BHoM assemblies and finds the contract files.
+  - To do, one reviewable chunk each: 1b request records and JSON, 1c response records, 2 RoutingGrid, 3 PenaltyModel, 4 ToBHoMGraph and TurnExpansion, 5 terminals and the no-route stop spur, 6 LegRouter, 7 CostMatrix and TourOrder, 8 occupancy rules, 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
 
 **Phase 3: Studio app.**
 - **Backend:**
