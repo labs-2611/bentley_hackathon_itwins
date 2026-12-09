@@ -1,0 +1,68 @@
+{
+  "configVersion": "1.0",
+  "units": "m",
+  "spaces": {
+    "class": "BuildingSpatial.Space",
+    "namePath": "$.arc.name",
+    "spaceKeyPath": "$.arc.spaceId",
+    "tierRules": [
+      { "when": { "$.arc.routeClassification": "no-route" }, "tier": "prohibited" },
+      { "when": { "$.arc.routeClassification": "conditional" }, "tier": "low" },
+      { "when": { "$.arc.spaceUse": "corridor", "$.arc.routeClassification": "route" }, "tier": "preferred" },
+      { "when": { "$.arc.routeClassification": "route" }, "tier": "high" }
+    ],
+    "defaultTier": "high"
+  },
+  "walls": { "class": "ArchitecturalPhysical.Wall", "widthPath": "$.arc.thickness" },
+  "beams": { "class": "StructuralPhysical.Beam", "widthPath": "$.arc.width" },
+  "columns": { "class": "StructuralPhysical.Column", "labelPath": "$.arc.gridRef" },
+  "markers": {
+    "rolePath": "$.arc.arcRole",
+    "systemPath": "$.arc.system",
+    "origin": {
+      "class": "PipeworkPhysical.Valve",
+      "role": "routingOrigin",
+      "port": { "class": "PipeworkPhysical.PipingPort", "role": "routingOutlet" },
+      "positionPath": "$.arc.outlet"
+    },
+    "return": {
+      "class": "PipeworkPhysical.Valve",
+      "role": "routingReturn",
+      "positionPath": "$.arc.inlet"
+    },
+    "stop": {
+      "class": "PipeworkPhysical.Valve",
+      "role": "routingStop",
+      "port": { "class": "PipeworkPhysical.PipingPort", "role": "routingStopInlet" },
+      "positionPath": "$.arc.inlet",
+      "stopIdPath": "$.arc.routingStopId",
+      "spaceKeyPath": "$.arc.spaceId",
+      "sequencePath": "$.arc.sequence"
+    }
+  },
+  "systems": {
+    "fire-protection": { "outputKind": "pipe", "section": { "shape": "round", "diameter": 0.1 } },
+    "hvac-supply": { "outputKind": "duct", "section": { "shape": "rectangular", "width": 0.4, "height": 0.3 } },
+    "hvac-return": { "outputKind": "duct", "section": { "shape": "rectangular", "width": 0.4, "height": 0.3 } }
+  },
+  "defaults": {
+    "system": "fire-protection",
+    "mode": "loop",
+    "algorithm": "astar",
+    "grid": {
+      "routingHeight": 3.15,
+      "matrixSpacing": 2,
+      "legSpacing": 1,
+      "offsetHalfSpacing": true,
+      "columnClearance": 0.15
+    },
+    "penalties": {
+      "tierMultipliers": { "preferred": 1, "high": 1.5, "low": 4 },
+      "wallPenetration": 5,
+      "beamPenetration": 3,
+      "elbow": 2,
+      "crossover": 4,
+      "adjacencyMultiplier": 1.5
+    }
+  }
+}

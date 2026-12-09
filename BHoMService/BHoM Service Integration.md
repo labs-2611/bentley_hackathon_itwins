@@ -11,7 +11,7 @@ The aim is a working **hackathon demo**: one floor and one service run. The run 
 
 **Test case:** `bentley_hackathon_itwins/Arch/Arc Drawing.bim`, User A's sample "Fire protection routing sample", which now includes 12 routing stops. See "Test case" below.
 
-**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is in progress: the request and response contract is done (see "Data contract").
+**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is in progress: the request and response contract and `routing.config.json` are done (see "Data contract" and "Routing configuration").
 
 Decisions so far:
 - BHoM runs in a **local .NET helper process** that **ships inside the Studio app**. BHoM comes from **NuGet**, not from `C:\ProgramData\BHoM`.
@@ -178,6 +178,8 @@ A local snapshot iModel (about 2 MB). Inspected read-only from copies, with SQLi
 | `conditional` | Low | Meeting suite, Meeting rooms |
 | `no-route` | Prohibited | Clean lab, Secure archive |
 
+These rules are the `spaces.tierRules` in `routing.config.json`, tried in order. A Space that matches none gets `defaultTier` (`high`), and the reader adds a warning.
+
 **What the sample tells us:**
 - **12 stop markers exist**, so no extra test stops are needed:
 
@@ -311,6 +313,23 @@ Footprints are polygons (counter-clockwise, first point not repeated) even thoug
 
 The response example is the loop through the request example (origin → S1 in the Clean lab → S2 → return), worked by hand. Its numbers add up (path lengths, cost parts, totals, fittings and penetration counts), and a jest test checks that, so it can serve as a reference for Phase 2. It isn't solver output, so it needn't be the optimum.
 
+## Routing configuration (`studio-app/routing.config.json`)
+
+This maps User A's conventions onto the contract, so a change on their side is a config edit and a rebuild, not a code change. The backend bundles it, and `backend/routingConfig.ts` loads and checks it. SI units, as in the contract.
+
+| Section | Content for the test case |
+|---|---|
+| `spaces` | `BuildingSpatial.Space`; name from `$.arc.name`, `spaceKey` from `$.arc.spaceId`; `tierRules` (see "Mapping to routing tiers"); `defaultTier` `high` |
+| `walls`, `beams`, `columns` | `ArchitecturalPhysical.Wall` (width `$.arc.thickness`), `StructuralPhysical.Beam` (`$.arc.width`), `StructuralPhysical.Column` (label `$.arc.gridRef`). Geometry comes from the bounding boxes |
+| `markers` | selected by `rolePath` `$.arc.arcRole`, system from `$.arc.system`. `origin`: Valve `routingOrigin`, port PipingPort `routingOutlet`, fallback `$.arc.outlet`. `stop`: Valve `routingStop`, port `routingStopInlet`, fallback `$.arc.inlet`, `stopIdPath` `$.arc.routingStopId`, `spaceKeyPath` `$.arc.spaceId`, `sequencePath` `$.arc.sequence`. `return`: Valve `routingReturn`, fallback `$.arc.inlet`, with no port role yet because the test file has no return marker |
+| `systems` | per system: `outputKind` and `section`. `fire-protection`: pipe, round 0.1 m. `hvac-supply` and `hvac-return`: duct, 0.4 × 0.3 m |
+| `defaults` | system `fire-protection`, mode `loop`, algorithm `astar`; grid: routing height 3.15 m, matrix 2 m, legs 1 m, half-spacing offset, column clearance 0.15 m; penalties: tiers 1 / 1.5 / 4, wall 5 m, beam 3 m, elbow 2 m, crossover 4 m (two elbows), adjacency × 1.5 |
+
+The penalty defaults are starting points, and every one is a panel input. The loader:
+- accepts only `Schema.Class` names, plain role values and `$.a.b` paths, because they are placed in ECSQL
+- checks tier names, units, spacings > 0 and multipliers ≥ 1, and that the default system has settings
+- reports every problem in one error
+
 ## Folder layout (`bentley_hackathon_itwins/BHoMService`)
 
 ```
@@ -320,15 +339,16 @@ phase0-results.md    Phase 0 evidence: commands, output, timings
 contract/            routing-request.schema.json + routing-request.example.json, routing-response.schema.json + example
 studio-app/          scaffolded with: npx @itwin/studio-apps-cli@latest apps init --name=bhom-routing --template=viewer
                      (the CLI names the folder after --name; renamed to studio-app, app id stays bhom-routing)
-  backend/           index.ts (activateBackend, IpcHandler), helperClient.ts, imodelReader.ts, ductWriter.ts
+  backend/           index.ts (activateBackend, IpcHandler), helperClient.ts, routingConfig.ts, imodelReader.ts, ductWriter.ts
                      briefcaseSpike.ts (Phase 0; replaced by imodelReader/ductWriter)
     tests/           jest: offline tests on a .bim copy and the published helper (spikes.test.ts),
-                     contract schemas (contract.test.ts, contractSchemas.ts: ajv helper)
+                     contract schemas (contract.test.ts, contractSchemas.ts: ajv helper), routingConfig.test.ts
   frontend/          index.tsx, RoutingWidget.tsx (service, mode, penalties, run, results), decorators
                      RoutingSpikeWidget.tsx (Phase 0; replaced by RoutingWidget)
   common/            RoutingIpc.ts (IPC interface), RoutingContract.ts (contract TS types)
   assets/helper/     published helper, win-x64 (build output, git-ignored); copied into dist/assets/helper
-  routing.config.json  class/property mapping for Spaces/Walls/Beams/markers, tier regex, default penalties
+  routing.config.json  class/JSON-path mapping for Spaces/Walls/Beams/Columns/markers, tier rules, systems, defaults
+                     (loaded and checked by backend/routingConfig.ts)
 dotnet/
   global.json, nuget.config, Directory.Build.props (lock files)
   Directory.Packages.props   pins BHoM / BHoM.Engine 10.0.0-alpha.5.0
@@ -401,7 +421,7 @@ test-data/           local copies of Arc Drawing.bim (git-ignored), arc-request.
 
 **Phase 1: contract and test data.**
 - **Request and response contract — done.** Schemas, examples, TS types and jest checks. See "Data contract".
-- Write `routing.config.json`, pre-filled with the test case's mapping: classes, `arc.*` JSON paths, tier mapping, and the origin, outlet, stop and inlet rules.
+- **`routing.config.json` — done.** Pre-filled with the test case's mapping: classes, `arc.*` JSON paths, tier rules, the origin, outlet, stop and inlet rules, systems and defaults. It has a checked, typed loader. See "Routing configuration".
 - **Use `Arch/Arc Drawing.bim` as the test case** instead of building a seed floor plan. Its 12 stops cover every tier, including two `no-route` stops, so **no test stops need adding**. Add a stop to a copy only if a test needs `sequence`.
 - `backend/imodelReader.ts` grows out of Phase 0's `briefcaseSpike.ts` read code (ECSQL, selection by `arcRole`). It's tested with jest on a local copy in `test-data/`, the same way as `backend/tests/spikes.test.ts`.
 - `tools/dump-request` uses that reader to produce `test-data/arc-request.json`. The helper can then be developed and tested without Studio.
