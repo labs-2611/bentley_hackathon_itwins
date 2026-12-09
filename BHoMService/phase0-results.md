@@ -8,7 +8,7 @@ Date: 2026-12-09. Machine: Windows 11, .NET SDK 9.0.321, Node 22.23.5, pnpm 11.2
 |---|---|---|---|
 | **C** BHoM from NuGet, headless, bundled | **GO** | Pinned NuGet BHoM works headless and self-contained. Nothing loads from ProgramData. A* is fast enough at 1 m. Paths are optimal on the direction-expanded graph. | Nothing. One BHoM bug to work around (see C.4). |
 | **A** Process spawn and packaging | **GO** | A Node process spawns the helper through the app's `HelperClient` and exchanges JSON lines, both under jest and inside Curtis (see A.4 and A.5). `pnpm package` ships the helper in `dist/assets/helper/win-x64/`. The helper runs from the extracted ZIP. | Optionally, installing the ZIP into Studio. |
-| **B** Read, write, push through the briefcase | **GO for read and write in Curtis; push NOT TESTED** | In Curtis, "Read iModel" passed on "Arc Drawing - BHoM routing" (B.5) and "Write test box" passed on the active briefcase (B.4). | Push with the new "Push changes" button (B.6). |
+| **B** Read, write, push through the briefcase | **GO** | In Curtis, "Read iModel" passed on "Arc Drawing - BHoM routing" (B.5), "Write test box" passed on the active briefcase (B.4), and "Push changes" pushed changeset 1 in 1.9 s from our own backend (B.6). | Nothing. |
 
 No fallback from the plan is needed so far. If the Curtis run of A fails, use **Fallback 1** (a localhost HTTP helper). If writing through `getActiveBriefcase()` fails in Curtis (for example, a read-only briefcase), use the plan's fallback: **write from the frontend through `BriefcaseConnection` + `EditTools`**.
 
@@ -161,7 +161,7 @@ bhomEngineFrom: ...\studio-app\dist\assets\helper\win-x64\Analytical_Engine.dll
   - A second click, with the helper already running, should take well under a second.
   - The plan now starts the helper when the app activates, so the user doesn't wait on the first run.
 
-## Spike B: read, write and push through the active briefcase (read and write GO in Curtis; push pending)
+## Spike B: read, write and push through the active briefcase (GO, including in Curtis)
 
 ### B.1 What was built
 `backend/briefcaseSpike.ts`, called from the IPC handler on `StudioHost.getActiveBriefcase()`:
@@ -190,7 +190,7 @@ The source file hash is unchanged (`16cd5d3b…b0b3`, the same for `Arch/Arc Dra
 - **Push isn't tested yet.** It needs an iModel in the iTwin Platform created from Arc Drawing.bim, plus the collaboration app. Nothing has been created.
 
 ### B.4 Write in Curtis
-"Write test box" on the active briefcase in Curtis:
+"Write test box" on "Arc Drawing - BHoM routing" in Curtis:
 ```
 Spike B: write: ok in 867 ms
 { "modelId": "0x20000000001", "categoryId": "0x20000000002", "elementId": "0x20000000004", "hasPendingTxns": true, "isReadonly": false }
@@ -217,9 +217,20 @@ port  0xbe (parent 0xbd) "Fire protection routing outlet" at 7, 18, 1; arc.arcRo
 - The panel has a new "Push changes to the iTwin Platform" button.
   - It calls `pushPendingChanges` in `backend/briefcaseSpike.ts` and returns the changeset before and after, the push time, and whether anything is left pending.
   - It refuses a standalone file (jest test), and does nothing if there's nothing to push.
-- **To test:** on "Arc Drawing - BHoM routing", click "Write test box", then "Push changes".
-  - The "MEP Routing" model, category and one test box then stay in that iModel's history. Phase 3 reuses the model and category, and should delete the test box.
-  - The test box on "Test Model" from B.4 can be left unpushed.
+- **Result — pass.** After a second "Write test box" (24 ms, element `0x20000000005`), "Push changes" returned:
+  ```
+  Spike B: push: ok in 1932 ms
+  { "pushed": true, "changesetBefore": { "id": "", "index": 0 },
+    "changesetAfter": { "id": "ad021b1074be92d12e862fdd711bbf30a610d362", "index": 1 },
+    "pushMs": 1931, "hasPendingTxns": false }
+  ```
+  - The iModel went from no changesets to changeset 1, and nothing is left pending.
+  - Studio's sign-in was enough: no token handling in our code, and no collaboration app.
+  - The changeset went to **"Arc Drawing - BHoM routing"**. Its model tree now shows Arc Physical, Arc Spatial and **MEP Routing**. MEP Routing has the MEP Routing category and two Physical Objects, "Spike B test box" `[2-4]` and `[2-5]`.
+    - Both writes (B.4 and this one) were on that iModel, and the push carried both boxes in one changeset.
+    - The second write was fast (24 ms) because the model, category and locks were already in place.
+  - "Test Model" was never written to.
+  - **Follow-up for Phase 3:** the router reuses the "MEP Routing" model and category. Before its first push, it should delete the two test boxes.
 
 ## Test case has changed: stop markers already exist
 User A's commits `962c8b7` "Added Routing Stop Elements" and `06fa68d` "Added Secondary Structure" changed `Arch/Arc Drawing.bim` after the plan was written. The current file has:
@@ -317,10 +328,8 @@ Chunks 2–4 touch `backend/index.ts` together, so 2 and 3 can be one commit if 
 **Phase 4: handoff**
 1. Named Version workflow + the agreed per-option metadata (doc and code).
 
-## What's left to finish Spike B (push)
-1. Restart Curtis (close it completely, then run `pnpm start`) so it loads the "Push changes" button.
-2. On "Arc Drawing - BHoM routing", click "Write test box", then "Push changes".
-3. Check that the iModel's history shows the new changeset "BHoM routing Phase 0: test box".
+## What's left
+Nothing for the spikes. Confirm which iModel received changeset 1 (see B.6).
 
 ## Commands for you to run
 1. Build and run in Curtis. The scripts live in `BHoMService/studio-app`, so either `cd` there first or use `pnpm --dir` from the repo root. In one terminal:

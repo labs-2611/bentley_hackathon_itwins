@@ -11,7 +11,7 @@ The aim is a working **hackathon demo**: one floor and one service run. The run 
 
 **Test case:** `bentley_hackathon_itwins/Arch/Arc Drawing.bim`, User A's sample "Fire protection routing sample", which now includes 12 routing stops. See "Test case" below.
 
-**Status:** Phase 0 is done offline. Spike C is a go. Spikes A and B pass outside Curtis and still need a run inside Curtis; push isn't tested yet. Evidence and timings are in `phase0-results.md`.
+**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Next: Phase 1.
 
 Decisions so far:
 - BHoM runs in a **local .NET helper process** that **ships inside the Studio app**. BHoM comes from **NuGet**, not from `C:\ProgramData\BHoM`.
@@ -321,23 +321,25 @@ test-data/           local copies of Arc Drawing.bim (git-ignored), arc-request.
    - **Optional:** install the ZIP with `iTwinStudio apps install` to test the installed path.
    - Fallback 1, if the Curtis run fails: a localhost HTTP helper that the user starts.
    - Fallback 2: in-process `node-api-dotnet`.
-3. **Spike B: read, write and push — read and write GO in Curtis; push open.** Check the backend can, through `getActiveBriefcase()`:
+3. **Spike B: read, write and push — GO, including in Curtis.** Check the backend can, through `getActiveBriefcase()`:
    - run ECSQL — **pass** on a copy
    - create a `PhysicalModel` + `SpatialCategory` — **pass** on a copy
    - insert one `Generic:PhysicalObject` box — **pass** on a copy
    - `saveChanges`, through `withEditTxn` — **pass** on a copy, and the box survives a reopen
-   - push with `BriefcaseDb.pushChanges` from our backend — **not tested**. This uses Studio's own sign-in, so the collaboration app isn't needed.
+   - push with `BriefcaseDb.pushChanges` from our backend — **pass** in Curtis. It uses Studio's own sign-in, so the collaboration app isn't needed.
 
    `backend/briefcaseSpike.ts` has been run with jest on a standalone copy of Arc Drawing (`StandaloneDb.convertToStandalone`).
-   - **Write in Curtis — pass.** On the active briefcase, "Write test box" took 867 ms.
+   - **Write in Curtis — pass.** On "Arc Drawing - BHoM routing", "Write test box" took 867 ms the first time and 24 ms the second.
      - It returned model `0x20000000001`, category `0x20000000002` and element `0x20000000004`, with `hasPendingTxns: true` and `isReadonly: false`.
      - The briefcase is writable, the IDs carry briefcase prefix 2, and `withEditTxn` didn't clash with Curtis.
    - **Read in Curtis — pass.** On "Arc Drawing - BHoM routing" it took 22 ms.
      - Counts: 25 Spaces, 49 Walls, 11 Beams, 44 Columns and 12 stops.
      - The riser Valve (`0xbd`) and its outlet port (`0xbe`, at 7, 18, 1) were found by `arcRole`.
-   - **Open:** push. Click "Write test box" and then "Push changes" on "Arc Drawing - BHoM routing".
-     - The "MEP Routing" model, category and a test box then stay in that iModel's history. Phase 3 reuses the model and category, and should delete the test box.
-     - The earlier test box on "Test Model" can be left unpushed.
+   - **Push in Curtis — pass.** "Push changes" took 1.9 s.
+     - The iModel went from no changesets to changeset 1, and nothing was left pending.
+     - It went to "Arc Drawing - BHoM routing", which now has an "MEP Routing" model and category, and two "Spike B test box" elements (`[2-4]`, `[2-5]`).
+     - Phase 3 reuses that model and category, and deletes the two test boxes.
+     - "Test Model" wasn't needed.
    - **How a `.bim` becomes an iModel:** an iModel can only be seeded with a `.bim` at creation time (iModels API `creationMode: "fromBaseline"`); an empty iModel can't take one later.
      - `tools/create-imodel` does the create, upload, confirm and wait steps with a token from `$env:IMODELS_TOKEN`.
      - The file must be a standalone iModel, not a briefcase. The `Arc Drawing.bim` snapshot was accepted as-is. `--convert` (upload a standalone copy) is kept for files that get rejected.
@@ -385,13 +387,15 @@ test-data/           local copies of Arc Drawing.bim (git-ignored), arc-request.
     - per merged segment, a `Box` (rectangular) or `Cone` (round) from `@itwin/core-geometry`
     - written into the "MEP Routing" model, with route metadata (service, leg, order, costs) in `jsonProperties` and `UserLabel`
     - uses the Phase 0 write path: shared locks, then one `withEditTxn` per committed option
+    - on "Arc Drawing - BHoM routing", deletes the two Phase 0 "Spike B test box" elements (`[2-4]`, `[2-5]`) the first time it writes
+  - push: `pushPendingChanges` from Phase 0 (`BriefcaseDb.pushChanges` with Studio's sign-in)
   - IPC: extend `common/RoutingIpc.ts` and the backend `IpcHandler`. Remove the spike methods.
 - **Frontend widget** (`RoutingWidget.tsx` replaces Phase 0's `RoutingSpikeWidget.tsx`, registered the same way on the viewer frontstage):
   - pick the service type, mode (loop or tree), algorithm, grid spacings (defaults: 2 m for the matrix, 1 m for the legs), penalties and duct size
   - Run, with progress per leg
   - results table (order, per-leg and total length and costs, elbows, penetrations, warnings, time)
   - viewer decorators: grid, numbered stops, path
-  - "Commit option": write the ducts, save, then prompt to push and name the version
+  - "Commit option": write the ducts, save, push from our backend, then name the version
 
 **Phase 4: handoff to User C.**
 - Each option is a changeset plus a **Named Version** in User B's iModel, which is a copy of A's made with iModels API `fromiModelVersion`. Record which version of A it came from.
