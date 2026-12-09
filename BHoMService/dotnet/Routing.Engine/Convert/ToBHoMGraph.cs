@@ -19,8 +19,9 @@ namespace BH.Engine.Routing
             "turning adds the elbow penalty; reversing is not allowed. BHoM's A* and Dijkstra then cost elbows without changes.")]
         [Input("model", "The penalty model of the grid.")]
         [Input("turnExpanded", "True to split nodes by arrival direction so elbows are costed, as for the final legs. False for the cost matrix.")]
+        [Input("occupancy", "Grid points and edges taken by earlier legs of the run, or null for none. See Query.OccupancyCost.")]
         [Output("graph", "The Graph with its node lookup and the cost breakdown of every Relation.")]
-        public static RoutingGraph ToBHoMGraph(this PenaltyModel model, bool turnExpanded)
+        public static RoutingGraph ToBHoMGraph(this PenaltyModel model, bool turnExpanded, Occupancy occupancy = null)
         {
             GridModel grid = model.Grid;
             int states = turnExpanded ? 4 : 1;
@@ -60,7 +61,10 @@ namespace BH.Engine.Routing
                     if (n < 0 || !grid.IsNode[n])
                         continue;
 
-                    CostBreakdown edge = model.EdgeCost(k, n);
+                    CostBreakdown edge = occupancy.OccupancyCost(model, k, n, model.EdgeCost(k, n));
+                    if (edge == null)
+                        continue;
+
                     if (!turnExpanded)
                     {
                         result.AddRelation(result.Nodes[k], result.Nodes[n], edge);
