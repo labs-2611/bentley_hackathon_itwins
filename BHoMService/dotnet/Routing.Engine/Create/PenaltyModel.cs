@@ -1,8 +1,6 @@
-using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
-using BH.Engine.Geometry;
 using BH.oM.Base.Attributes;
 using BH.oM.Geometry;
 using BH.oM.Routing;
@@ -44,35 +42,33 @@ namespace BH.Engine.Routing
                 Penalties = request.Penalties,
                 Multiplier = new double[count],
                 EastCrossings = new List<Crossing>[count],
-                NorthCrossings = new List<Crossing>[count]
+                NorthCrossings = new List<Crossing>[count],
+                Obstructions = request.Walls
+                    .Select(w => (PenetrationKind.Wall, w))
+                    .Concat(request.Beams.Select(b => (PenetrationKind.Beam, b)))
+                    .Where(e => e.Item2.ZMin <= grid.Z && grid.Z <= e.Item2.ZMax)
+                    .Select(e => new Obstruction
+                    {
+                        Kind = e.Item1,
+                        ElementId = e.Item2.Id,
+                        Centreline = new Line
+                        {
+                            Start = new Point { X = e.Item2.Start[0], Y = e.Item2.Start[1], Z = grid.Z },
+                            End = new Point { X = e.Item2.End[0], Y = e.Item2.End[1], Z = grid.Z }
+                        }
+                    })
+                    .ToList()
             };
 
             for (int k = 0; k < count; k++)
-                model.Multiplier[k] = grid.SpaceIndex[k] < 0 ? 1 : TierMultiplier(tiers, grid.Spaces[grid.SpaceIndex[k]].Tier);
-
-            List<(PenetrationKind Kind, string Id, Line Centreline)> elements = request.Walls
-                .Select(w => (PenetrationKind.Wall, w))
-                .Concat(request.Beams.Select(b => (PenetrationKind.Beam, b)))
-                .Where(e => e.Item2.ZMin <= grid.Z && grid.Z <= e.Item2.ZMax)
-                .Select(e => (e.Item1, e.Item2.Id, new Line
-                {
-                    Start = new Point { X = e.Item2.Start[0], Y = e.Item2.Start[1], Z = grid.Z },
-                    End = new Point { X = e.Item2.End[0], Y = e.Item2.End[1], Z = grid.Z }
-                }))
-                .ToList();
-
-            for (int k = 0; k < count; k++)
             {
+                model.Multiplier[k] = grid.SpaceIndex[k] < 0 ? 1 : request.Penalties.Multiplier(grid.Spaces[grid.SpaceIndex[k]].Tier);
+
                 Point here = grid.Position(k);
-                Point east = k % grid.CountX + 1 < grid.CountX ? grid.Position(k + 1) : null;
-                Point north = k / grid.CountX + 1 < grid.CountY ? grid.Position(k + grid.CountX) : null;
-                foreach ((PenetrationKind kind, string id, Line centreline) in elements)
-                {
-                    if (east != null)
-                        AddCrossing(model.EastCrossings, k, here, east, centreline, kind, id);
-                    if (north != null)
-                        AddCrossing(model.NorthCrossings, k, here, north, centreline, kind, id);
-                }
+                if (k % grid.CountX + 1 < grid.CountX)
+                    model.EastCrossings[k] = NullIfEmpty(model.Crossings(here, grid.Position(k + 1)));
+                if (k / grid.CountX + 1 < grid.CountY)
+                    model.NorthCrossings[k] = NullIfEmpty(model.Crossings(here, grid.Position(k + grid.CountX)));
             }
 
             return model;
@@ -82,37 +78,9 @@ namespace BH.Engine.Routing
         /**** Private Methods                           ****/
         /***************************************************/
 
-        private static double TierMultiplier(TierMultipliers tiers, Tier tier)
+        private static List<Crossing> NullIfEmpty(List<Crossing> crossings)
         {
-            switch (tier)
-            {
-                case Tier.Preferred:
-                    return tiers.Preferred;
-                case Tier.High:
-                    return tiers.High;
-                default:
-                    return tiers.Low;
-            }
-        }
-
-        /***************************************************/
-
-        private static void AddCrossing(List<Crossing>[] crossings, int k, Point a, Point b, Line centreline, PenetrationKind kind, string elementId)
-        {
-            // Cheap plan bounding-box check first: most edges are nowhere near a given wall or beam.
-            double tolerance = BH.oM.Geometry.Tolerance.Distance;
-            if (Math.Max(a.X, b.X) < Math.Min(centreline.Start.X, centreline.End.X) - tolerance
-                || Math.Min(a.X, b.X) > Math.Max(centreline.Start.X, centreline.End.X) + tolerance
-                || Math.Max(a.Y, b.Y) < Math.Min(centreline.Start.Y, centreline.End.Y) - tolerance
-                || Math.Min(a.Y, b.Y) > Math.Max(centreline.Start.Y, centreline.End.Y) + tolerance)
-                return;
-
-            Point crossing = new Line { Start = a, End = b }.LineIntersection(centreline);
-            if (crossing == null)
-                return;
-
-            crossings[k] ??= new List<Crossing>();
-            crossings[k].Add(new Crossing { Kind = kind, ElementId = elementId, Position = crossing });
+            return crossings.Count == 0 ? null : crossings;
         }
 
         /***************************************************/

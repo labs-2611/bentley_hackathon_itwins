@@ -24,11 +24,33 @@ namespace BH.oM.Routing
             "which applies only where the stop exception lets a route in. Points outside every Space take 1.")]
         public virtual double[] Multiplier { get; set; } = new double[0];
 
+        [Description("Wall and beam centrelines at the routing height: only those whose height range contains it.")]
+        public virtual List<Obstruction> Obstructions { get; set; } = new List<Obstruction>();
+
         [Description("Per grid point: walls and beams crossed by its east edge, or null when there are none.")]
         public virtual List<Crossing>[] EastCrossings { get; set; } = new List<Crossing>[0];
 
         [Description("Per grid point: walls and beams crossed by its north edge, or null when there are none.")]
         public virtual List<Crossing>[] NorthCrossings { get; set; } = new List<Crossing>[0];
+
+        /***************************************************/
+    }
+
+    [Description("A wall or beam reduced to its plan centreline at the routing height.")]
+    public class Obstruction : IObject
+    {
+        /***************************************************/
+        /**** Properties                                ****/
+        /***************************************************/
+
+        [Description("Whether it is a wall or a beam.")]
+        public virtual PenetrationKind Kind { get; set; }
+
+        [Description("Id64 of the wall or beam.")]
+        public virtual string ElementId { get; set; }
+
+        [Description("Plan centreline at the routing height.")]
+        public virtual Line Centreline { get; set; }
 
         /***************************************************/
     }
