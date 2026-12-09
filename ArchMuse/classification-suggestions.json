@@ -1,0 +1,385 @@
+{
+  "generatedBy": "ArchMuse (Muse)",
+  "generatedAt": "2026-12-09T09:55:52.768Z",
+  "sourceFile": "Arch/Arc Drawing.bim",
+  "sourceCommit": "4c74b92775206f9924c070db527ae563774e4c04",
+  "keyedBy": "Spaces are keyed by iModel element id (hex). Unlike the payload-JSON exports the watcher consumes, a real iModel has stable element ids, so the app can resolve each key directly to its Space element at inherit time.",
+  "note": "PROPOSAL ONLY — ArchMuse never writes the model (the .bim was opened read-only). Merge an entry's extendedData into the matching Space element's JsonProperties to inherit it, via the app's AGENT UPDATES / inherit step.",
+  "spaces": {
+    "0xa2": {
+      "name": "South perimeter",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "shape — footprint aspect ratio 30 ≥ 2.5 and area 120 m² ≥ 8 m²: long and thin like a corridor, so services can run along it overhead",
+      "rule": "shape",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "shape",
+          "classificationReason": "shape — footprint aspect ratio 30 ≥ 2.5 and area 120 m² ≥ 8 m²: long and thin like a corridor, so services can run along it overhead"
+        }
+      }
+    },
+    "0xa3": {
+      "name": "South cross corridor",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "name match — \"South cross corridor\" contains \"corridor\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead",
+      "rule": "name",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "name",
+          "classificationReason": "name match — \"South cross corridor\" contains \"corridor\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead"
+        }
+      }
+    },
+    "0xa4": {
+      "name": "North cross corridor",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "name match — \"North cross corridor\" contains \"corridor\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead",
+      "rule": "name",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "name",
+          "classificationReason": "name match — \"North cross corridor\" contains \"corridor\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead"
+        }
+      }
+    },
+    "0xa5": {
+      "name": "North perimeter",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "shape — footprint aspect ratio 30 ≥ 2.5 and area 120 m² ≥ 8 m²: long and thin like a corridor, so services can run along it overhead",
+      "rule": "shape",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "shape",
+          "classificationReason": "shape — footprint aspect ratio 30 ≥ 2.5 and area 120 m² ≥ 8 m²: long and thin like a corridor, so services can run along it overhead"
+        }
+      }
+    },
+    "0xa6": {
+      "name": "North passage 1",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "name match — \"North passage 1\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead",
+      "rule": "name",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "name",
+          "classificationReason": "name match — \"North passage 1\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead"
+        }
+      }
+    },
+    "0xa7": {
+      "name": "Open office",
+      "storey": "L1",
+      "classification": "no-route",
+      "reason": "sensitive space — \"Open office\" contains \"office\", a sensitive-use word: keep mechanical systems out",
+      "rule": "sensitive",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "no-route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "sensitive",
+          "classificationReason": "sensitive space — \"Open office\" contains \"office\", a sensitive-use word: keep mechanical systems out"
+        }
+      }
+    },
+    "0xa8": {
+      "name": "North passage 2",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "name match — \"North passage 2\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead",
+      "rule": "name",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "name",
+          "classificationReason": "name match — \"North passage 2\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead"
+        }
+      }
+    },
+    "0xa9": {
+      "name": "Clean lab",
+      "storey": "L1",
+      "classification": "no-route",
+      "reason": "default — not a recognized services route and not corridor-shaped (aspect ratio 1.6, area 160 m²): treat as occupied/sensitive by default, so services stay out unless someone says otherwise",
+      "rule": "default",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "no-route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "default",
+          "classificationReason": "default — not a recognized services route and not corridor-shaped (aspect ratio 1.6, area 160 m²): treat as occupied/sensitive by default, so services stay out unless someone says otherwise"
+        }
+      }
+    },
+    "0xaa": {
+      "name": "North passage 3",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "name match — \"North passage 3\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead",
+      "rule": "name",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "name",
+          "classificationReason": "name match — \"North passage 3\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead"
+        }
+      }
+    },
+    "0xab": {
+      "name": "Meeting suite",
+      "storey": "L1",
+      "classification": "no-route",
+      "reason": "default — not a recognized services route and not corridor-shaped (aspect ratio 1.9, area 190 m²): treat as occupied/sensitive by default, so services stay out unless someone says otherwise",
+      "rule": "default",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "no-route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "default",
+          "classificationReason": "default — not a recognized services route and not corridor-shaped (aspect ratio 1.9, area 190 m²): treat as occupied/sensitive by default, so services stay out unless someone says otherwise"
+        }
+      }
+    },
+    "0xac": {
+      "name": "North east passage",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "name match — \"North east passage\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead",
+      "rule": "name",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "name",
+          "classificationReason": "name match — \"North east passage\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead"
+        }
+      }
+    },
+    "0xad": {
+      "name": "Central passage 1",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "name match — \"Central passage 1\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead",
+      "rule": "name",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "name",
+          "classificationReason": "name match — \"Central passage 1\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead"
+        }
+      }
+    },
+    "0xae": {
+      "name": "Plant / riser",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "name match — \"Plant / riser\" contains \"riser\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead",
+      "rule": "name",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "name",
+          "classificationReason": "name match — \"Plant / riser\" contains \"riser\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead"
+        }
+      }
+    },
+    "0xaf": {
+      "name": "Central passage 2",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "name match — \"Central passage 2\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead",
+      "rule": "name",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "name",
+          "classificationReason": "name match — \"Central passage 2\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead"
+        }
+      }
+    },
+    "0xb0": {
+      "name": "Secure archive",
+      "storey": "L1",
+      "classification": "no-route",
+      "reason": "sensitive space — \"Secure archive\" contains \"archive\", a sensitive-use word: keep mechanical systems out",
+      "rule": "sensitive",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "no-route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "sensitive",
+          "classificationReason": "sensitive space — \"Secure archive\" contains \"archive\", a sensitive-use word: keep mechanical systems out"
+        }
+      }
+    },
+    "0xb1": {
+      "name": "Central passage 3",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "name match — \"Central passage 3\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead",
+      "rule": "name",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "name",
+          "classificationReason": "name match — \"Central passage 3\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead"
+        }
+      }
+    },
+    "0xb2": {
+      "name": "Workplace",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "shape — footprint aspect ratio 3.13 ≥ 2.5 and area 200 m² ≥ 8 m²: long and thin like a corridor, so services can run along it overhead",
+      "rule": "shape",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "shape",
+          "classificationReason": "shape — footprint aspect ratio 3.13 ≥ 2.5 and area 200 m² ≥ 8 m²: long and thin like a corridor, so services can run along it overhead"
+        }
+      }
+    },
+    "0xb3": {
+      "name": "Central east passage",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "name match — \"Central east passage\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead",
+      "rule": "name",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "name",
+          "classificationReason": "name match — \"Central east passage\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead"
+        }
+      }
+    },
+    "0xb4": {
+      "name": "South passage 1",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "name match — \"South passage 1\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead",
+      "rule": "name",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "name",
+          "classificationReason": "name match — \"South passage 1\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead"
+        }
+      }
+    },
+    "0xb5": {
+      "name": "Meeting rooms",
+      "storey": "L1",
+      "classification": "no-route",
+      "reason": "default — not a recognized services route and not corridor-shaped (aspect ratio 1.7, area 170 m²): treat as occupied/sensitive by default, so services stay out unless someone says otherwise",
+      "rule": "default",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "no-route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "default",
+          "classificationReason": "default — not a recognized services route and not corridor-shaped (aspect ratio 1.7, area 170 m²): treat as occupied/sensitive by default, so services stay out unless someone says otherwise"
+        }
+      }
+    },
+    "0xb6": {
+      "name": "South passage 2",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "name match — \"South passage 2\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead",
+      "rule": "name",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "name",
+          "classificationReason": "name match — \"South passage 2\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead"
+        }
+      }
+    },
+    "0xb7": {
+      "name": "Support",
+      "storey": "L1",
+      "classification": "no-route",
+      "reason": "default — not a recognized services route and not corridor-shaped (aspect ratio 1.6, area 160 m²): treat as occupied/sensitive by default, so services stay out unless someone says otherwise",
+      "rule": "default",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "no-route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "default",
+          "classificationReason": "default — not a recognized services route and not corridor-shaped (aspect ratio 1.6, area 160 m²): treat as occupied/sensitive by default, so services stay out unless someone says otherwise"
+        }
+      }
+    },
+    "0xb8": {
+      "name": "South passage 3",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "name match — \"South passage 3\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead",
+      "rule": "name",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "name",
+          "classificationReason": "name match — \"South passage 3\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead"
+        }
+      }
+    },
+    "0xb9": {
+      "name": "Served zone",
+      "storey": "L1",
+      "classification": "no-route",
+      "reason": "default — not a recognized services route and not corridor-shaped (aspect ratio 1.9, area 190 m²): treat as occupied/sensitive by default, so services stay out unless someone says otherwise",
+      "rule": "default",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "no-route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "default",
+          "classificationReason": "default — not a recognized services route and not corridor-shaped (aspect ratio 1.9, area 190 m²): treat as occupied/sensitive by default, so services stay out unless someone says otherwise"
+        }
+      }
+    },
+    "0xba": {
+      "name": "South east passage",
+      "storey": "L1",
+      "classification": "route",
+      "reason": "name match — \"South east passage\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead",
+      "rule": "name",
+      "extendedData": {
+        "arc": {
+          "routeClassification": "route",
+          "classifiedBy": "ArchMuse",
+          "classificationRule": "name",
+          "classificationReason": "name match — \"South east passage\" contains \"passage\", a services-route word: mechanical services (ducts, pipework, cable tray) may route overhead"
+        }
+      }
+    }
+  }
+}
