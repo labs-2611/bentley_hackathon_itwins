@@ -11,7 +11,7 @@ The aim is a working **hackathon demo**: one floor and one service run. The run 
 
 **Test case:** the live iModel **"Arc Drawing - BHoM routing"** in the iTwin "Test", which User A edits directly. It was created from `Arch/Arc Drawing.bim`, User A's "Fire protection routing sample" with 12 routing stops. Offline tests use a local snapshot of it (see "Test case" below). The `.bim` copy is no longer the test case.
 
-**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2, the routing helper, is in progress: the .NET projects and the C# contract records are in (see "Phases → Phase 2").
+**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2 is done: `Routing.Helper` routes `test-data/arc-request.json` in loop mode, visiting all 12 stops and returning to the riser, and the app's `build:helper` and `HelperClient` now use it (see "Phases → Phase 2"). Phase 3, the Studio app, is next.
 
 Decisions so far:
 - BHoM runs in a **local .NET helper process** that **ships inside the Studio app**. BHoM comes from **NuGet**, not from `C:\ProgramData\BHoM`.
@@ -92,7 +92,7 @@ Curtis (iTwin Studio)
   - BHoM_Engine only falls back to the default `…\BHoM\Assemblies` folder when no folder is passed, so always pass one.
 
 **Build pipeline** (in `studio-app/package.json`):
-- `build:helper` runs `dotnet publish` into `studio-app/assets/helper/win-x64/`. That folder is git-ignored.
+- `build:helper` clears `studio-app/assets/helper/win-x64/`, then runs `dotnet publish` of `Routing.Helper` into it. It passes no `-r`: the win-x64 runtime comes from `Routing.Helper.csproj`, because `-r` on the command line would also restore `Routing.Engine` for win-x64 and rewrite its lock file. That folder is git-ignored. A licence notice belongs one level up, in `assets/helper/`, where the clear doesn't reach it.
 - `build` runs `build:helper`, then `studio-apps-cli apps build ... --copy assets`, which copies the helper into `dist/assets/helper/win-x64/`.
 - `dev` is the same watch build with `--copy assets`. It doesn't republish the helper, so run `pnpm build:helper` after changing C#.
 - `pnpm package` then zips `dist/`, so a Windows CI runner can produce the installable ZIP.
@@ -409,7 +409,8 @@ studio-app/          scaffolded with: npx @itwin/studio-apps-cli@latest apps ini
                      (the CLI names the folder after --name; renamed to studio-app, app id stays bhom-routing)
   backend/           index.ts (activateBackend, IpcHandler), helperClient.ts, routingConfig.ts, imodelReader.ts, routingRequest.ts, ductWriter.ts
                      briefcaseSpike.ts (Phase 0; replaced by imodelReader/ductWriter)
-    tests/           jest: offline tests on a .bim copy and the published helper (spikes.test.ts),
+    tests/           jest: the published helper (helperClient.test.ts: ping, spawn recovery, arc-request.json → schema-valid response),
+                     offline read and write on a .bim copy (spikes.test.ts),
                      contract schemas (contract.test.ts, contractSchemas.ts: ajv helper), routingConfig.test.ts,
                      imodelReader.test.ts, routingRequest.test.ts (on temp copies of the test iModels; testData.ts),
                      arcRequest.test.ts (test-data/arc-request.json is valid and up to date)
@@ -422,11 +423,12 @@ studio-app/          scaffolded with: npx @itwin/studio-apps-cli@latest apps ini
 dotnet/
   global.json, nuget.config, Directory.Build.props (lock files)
   Directory.Packages.props   pins BHoM / BHoM.Engine 10.0.0-alpha.5.0
-  Spike.BHoM/        Phase 0 console: self-test, --bench, --serve. Retired when Routing.Helper lands
   Routing.Helper/    .NET 9 console: --file <request.json> (response JSON on stdout) and --serve (JSON lines: route, ping, shutdown)
-  Routing.Engine/    net9.0. Contract/: C# contract records (BH.Routing.Contract). Convert/: contract JSON.
-                     Later: RoutingGrid, PenaltyModel, ToBHoMGraph, TurnExpansion, CostMatrix, TourOrder,
-                     LegRouter, TreeRouter, ToDucts (BHoM-style static classes in BH.Engine.Routing, objects in BH.oM.Routing)
+  Routing.Engine/    net9.0. Contract/: C# contract records (BH.Routing.Contract). oM/: GridModel, PenaltyModel, RoutingGraph,
+                     TerminalNode, LegRoute, CostMatrix, Occupancy (BH.oM.Routing). BHoM-style static classes in BH.Engine.Routing:
+                     Create (GridModel, PenaltyModel, Occupancy), Convert (JSON, ToBHoMGraph), Modify (AddTerminal, Occupy),
+                     Query (EdgeCost, SegmentCost, PathCost, OccupancyCost, …), Compute (RouteLeg, CostMatrix, TourOrder, Route).
+                     TreeRouter only on request
   Routing.Tests/     NUnit 3, as BHoM's Test_Toolkit and BHoM_Engine tests use (namespace BH.Tests.Engine.Routing):
                      contract round trips, then tiny layouts with known answers
 tools/
@@ -486,7 +488,7 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
 
    Fallback: write from the frontend through `BriefcaseConnection` + `EditTools`, or with a standalone Node script.
 4. **Spike C: BHoM from NuGet, headless and bundled — go.**
-   - `dotnet/Spike.BHoM` builds a 3×3 `Graph` of MEP `Node`s, and A* and Dijkstra both return the 5-node path.
+   - `dotnet/Spike.BHoM` (deleted in Phase 2, replaced by `Routing.Helper`) built a 3×3 `Graph` of MEP `Node`s, and A* and Dijkstra both returned the 5-node path.
    - The self-contained publish loads all 61 BHoM assemblies and the runtime from its own folder.
    - Benchmark: see "Performance" under "Key technical findings".
      - The direction-expanded graph gives optimal single-elbow routes.
@@ -503,13 +505,13 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
   - **Markers and the `RoutingRequest` — done** (`backend/routingRequest.ts`, `buildRoutingRequest`): the origin and stops from their ports, their Spaces by point-in-footprint, and config defaults for the system, grid and penalties. On the live snapshot the request validates against the schema. See "Reading rules".
 - **`test-data/arc-request.json` — done.** `tools/dump-request` produces it with that reader (fire protection, loop, 12 stops, changeset 7), and jest validates it against the schema. The helper can now be developed and tested without Studio.
 
-**Phase 2: routing helper (C#).**
-- RoutingGrid, PenaltyModel, ToBHoMGraph, TurnExpansion, LegRouter (BHoM A*/Dijkstra), CostMatrix, TourOrder, stitching and ToDucts. TreeRouter comes after loop mode works.
+**Phase 2: routing helper (C#) — done.**
+- RoutingGrid, PenaltyModel, ToBHoMGraph, TurnExpansion, LegRouter (BHoM A*/Dijkstra), CostMatrix, TourOrder, stitching and ToDucts — done, as the chunks below. TreeRouter comes after loop mode works, on request.
 - Starting points from Spike C:
-  - `ToBHoMGraph` and `TurnExpansion` start from `Spike.BHoM/Create/GridGraph.cs`.
+  - `ToBHoMGraph` and its turn expansion started from Spike C's `GridGraph`; the spike project is deleted, and its evidence stays in `phase0-results.md`.
   - LegRouter computes each leg's cost from `ShortestPathResult.Relations`, never `.Cost`.
-- `Routing.Helper` replaces `Spike.BHoM`. Point `build:helper` and `HelperClient` at `Routing.Helper.exe`, and delete the spike project.
-- xUnit tests on hand-checkable layouts:
+- `Routing.Helper` replaces `Spike.BHoM` — done (chunk 12). `build:helper` and `HelperClient` use `Routing.Helper.exe`, and the spike project is deleted.
+- NUnit tests on hand-checkable layouts, all in `Routing.Tests`:
   - a straight corridor
   - a forced detour around a prohibited room
   - an elbow-versus-penetration trade-off
@@ -566,7 +568,11 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
     - A request that can't be read (bad JSON, other units) gives a failed response with BHoM's reason.
     - `Program.Run` is tested in-process.
     - From the command line, `Routing.Helper --file test-data/arc-request.json` gives status ok, 12 stops, 13 legs, 90 segments, 77 fittings, 27 penetrations and 281.6 m. Routing takes 2.1 s, but the process takes about 18 s, because the cold start (loading BHoM, JIT) dominates, as in Spike A. `--serve` pays it once.
-  - To do, one reviewable chunk each: 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
+  - Chunk 12, switch-over — done.
+    - `build:helper` publishes `Routing.Helper` (self-contained win-x64, not single-file, not trimmed), clearing `assets/helper/win-x64` first so no spike files are packaged.
+    - `HelperClient` spawns `Routing.Helper.exe --serve`. `Spike.BHoM` is deleted.
+    - The jest helper tests moved to `helperClient.test.ts`. They ping the published helper (BHoM loads from its own folder), recover after a failed spawn, and route `arc-request.json` through `HelperClient` into a response that ajv validates against the response schema: status ok, 12 stops, 13 legs, three spur warnings.
+  - TreeRouter only on request.
 
 **Phase 3: Studio app.**
 - **Backend:**

@@ -6,7 +6,7 @@ import { Logger } from "@itwin/core-bentley";
 import { StudioHost } from "@itwin/studio-apps-backend-api";
 import { LOG_CATEGORY } from "../common/Constants";
 
-const HELPER_RELATIVE = "assets/helper/win-x64/Spike.BHoM.exe";
+const HELPER_RELATIVE = "assets/helper/win-x64/Routing.Helper.exe";
 
 /** Long-lived JSON-lines worker: one request per line on stdin, one response per line on stdout. */
 export class HelperClient {

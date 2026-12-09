@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "iTwinStudio apps run itwin-studio-app --loadLocalApp=.",
-    "build:helper": "dotnet publish ../dotnet/Spike.BHoM/Spike.BHoM.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:PublishTrimmed=false -o assets/helper/win-x64",
+    "build:helper": "node -e \"require('fs').rmSync('assets/helper/win-x64', { recursive: true, force: true })\" && dotnet publish ../dotnet/Routing.Helper/Routing.Helper.csproj -c Release --self-contained true -p:PublishSingleFile=false -p:PublishTrimmed=false -o assets/helper/win-x64",
     "build": "pnpm build:helper && studio-apps-cli apps build --backendEntry backend/index.ts --frontendEntry frontend/index.tsx --copy assets",
     "dev": "studio-apps-cli apps build --watch --backendEntry backend/index.ts --frontendEntry frontend/index.tsx --copy assets",
     "clean": "rimraf dist",
