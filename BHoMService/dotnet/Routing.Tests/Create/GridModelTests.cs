@@ -5,6 +5,7 @@ using BH.oM.Geometry;
 using BH.oM.Routing;
 using BH.Routing.Contract;
 using NUnit.Framework;
+using static BH.Tests.Engine.Routing.Layouts;
 
 namespace BH.Tests.Engine.Routing.Create
 {
@@ -128,63 +129,6 @@ namespace BH.Tests.Engine.Routing.Create
 
         /***************************************************/
         /**** Private Methods                           ****/
-        /***************************************************/
-
-        private static RoutingRequest Layout(bool offsetHalfSpacing, params RoutingSpace[] spaces)
-        {
-            double maxX = spaces.Max(s => s.Footprint.Max(p => p[0]));
-            double maxY = spaces.Max(s => s.Footprint.Max(p => p[1]));
-            return new RoutingRequest
-            {
-                Grid = new RoutingGrid
-                {
-                    Extent = new Extent { Min = new[] { 0.0, 0.0 }, Max = new[] { maxX, maxY } },
-                    RoutingHeight = 3.15,
-                    MatrixSpacing = 2,
-                    LegSpacing = 1,
-                    OffsetHalfSpacing = offsetHalfSpacing,
-                    ColumnClearance = 0.15
-                },
-                Spaces = spaces.ToList()
-            };
-        }
-
-        /***************************************************/
-
-        private static RoutingSpace Space(double x0, double y0, double x1, double y1, Tier tier)
-        {
-            return new RoutingSpace
-            {
-                Id = "0x1",
-                Name = tier.ToString(),
-                Tier = tier,
-                Footprint = Rectangle(x0, y0, x1, y1),
-                ZMin = 0,
-                ZMax = 3.6
-            };
-        }
-
-        /***************************************************/
-
-        private static RoutingColumn Column(double x, double y, double size, double zMin, double zMax)
-        {
-            double h = size / 2;
-            return new RoutingColumn
-            {
-                Id = "0x99",
-                Footprint = Rectangle(x - h, y - h, x + h, y + h),
-                ZMin = zMin,
-                ZMax = zMax
-            };
-        }
-
-        /***************************************************/
-
-        private static List<double[]> Rectangle(double x0, double y0, double x1, double y1)
-        {
-            return new List<double[]> { new[] { x0, y0 }, new[] { x1, y0 }, new[] { x1, y1 }, new[] { x0, y1 } };
-        }
-
         /***************************************************/
 
         private static IEnumerable<int> Nodes(GridModel grid)
