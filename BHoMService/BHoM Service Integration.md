@@ -11,7 +11,7 @@ The aim is a working **hackathon demo**: one floor and one service run. The run 
 
 **Test case:** `bentley_hackathon_itwins/Arch/Arc Drawing.bim`, User A's sample "Fire protection routing sample", which now includes 12 routing stops. See "Test case" below.
 
-**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Next: Phase 1.
+**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is in progress: the request contract is done (see "Data contract").
 
 Decisions so far:
 - BHoM runs in a **local .NET helper process** that **ships inside the Studio app**. BHoM comes from **NuGet**, not from `C:\ProgramData\BHoM`.
@@ -267,21 +267,48 @@ A local snapshot iModel (about 2 MB). Inspected read-only from copies, with SQLi
 
 All penalties come from the request, so User C can compare runs with different settings.
 
+## Data contract
+
+The JSON Schemas in `contract/` (draft 2020-12) are the source of truth. `studio-app/common/RoutingContract.ts` mirrors them in TypeScript, and Phase 2 adds C# records. Change the schema first, then the types.
+- **SI units throughout**, as in BHoM: coordinates and lengths in metres (the iModel's world coordinates), penalties in equivalent metres of length, multipliers dimensionless. The request carries `units: "m"` and the schema rejects anything else.
+- Element ids are Id64 strings (`0x…`), so results and warnings can point back at iModel elements.
+- Jest validates against the schemas with `ajv` (a devDependency, used only in tests and tools) in strict mode.
+
+**Request** (`routing-request.schema.json`, example in `routing-request.example.json`):
+
+| Field | Content |
+|---|---|
+| `schemaVersion`, `units`, `source` | `"1.0"`, `"m"`; `source` (iModel name, key, changeset) is informational |
+| `system`, `outputKind` | the one service routed, e.g. `fire-protection`; `pipe` or `duct` |
+| `mode`, `algorithm` | `loop` or `tree`; `astar` or `dijkstra` |
+| `grid` | `extent` (union of the Spaces), `routingHeight`, `matrixSpacing`, `legSpacing`, `offsetHalfSpacing`, `columnClearance` |
+| `penalties` | `tierMultipliers` (`preferred`, `high`, `low`, each ≥ 1), `wallPenetration`, `beamPenetration`, `elbow`, `crossover`, `adjacencyMultiplier` |
+| `section` | `round` (`diameter`) or `rectangular` (`width`, `height`) |
+| `spaces` | `id`, `name`, `spaceKey` (`arc.spaceId`, optional), `tier` (`preferred` / `high` / `low` / `prohibited`), `footprint` polygon, `zMin`, `zMax` |
+| `walls`, `beams` | centreline `start` / `end` in plan, `width` (thickness), `zMin`, `zMax` |
+| `columns` | `footprint` polygon, `label` (grid reference), `zMin`, `zMax` |
+| `origin`, `return` | equipment `id`, `portId`, `name`, `position` [x, y, z], `positionSource` (`port` / `property` / `bbox`), `spaceId`. `return` is optional and defaults to the origin |
+| `stops` | as `origin`, plus `stopId` (e.g. `S1`) and an optional `sequence` |
+| `warnings` | problems the reader found: `code`, `message`, `elementId` |
+
+Footprints are polygons (counter-clockwise, first point not repeated) even though the test case only has rectangles, so real polygon extraction can come later without a contract change.
+
 ## Folder layout (`bentley_hackathon_itwins/BHoMService`)
 
 ```
 BHoM Service Integration.md   this plan
 phase0-results.md    Phase 0 evidence: commands, output, timings
 .gitignore           dotnet bin/obj, test-data/*.bim
-contract/            routing-request.schema.json, routing-response.schema.json, example JSON
+contract/            routing-request.schema.json + routing-request.example.json, routing-response.schema.json + example
 studio-app/          scaffolded with: npx @itwin/studio-apps-cli@latest apps init --name=bhom-routing --template=viewer
                      (the CLI names the folder after --name; renamed to studio-app, app id stays bhom-routing)
   backend/           index.ts (activateBackend, IpcHandler), helperClient.ts, imodelReader.ts, ductWriter.ts
                      briefcaseSpike.ts (Phase 0; replaced by imodelReader/ductWriter)
-    tests/           jest: offline tests on a .bim copy and the published helper (spikes.test.ts)
+    tests/           jest: offline tests on a .bim copy and the published helper (spikes.test.ts),
+                     contract schemas (contract.test.ts, contractSchemas.ts: ajv helper)
   frontend/          index.tsx, RoutingWidget.tsx (service, mode, penalties, run, results), decorators
                      RoutingSpikeWidget.tsx (Phase 0; replaced by RoutingWidget)
-  common/            RoutingIpc.ts (IPC interface), contract TS types
+  common/            RoutingIpc.ts (IPC interface), RoutingContract.ts (contract TS types)
   assets/helper/     published helper, win-x64 (build output, git-ignored); copied into dist/assets/helper
   routing.config.json  class/property mapping for Spaces/Walls/Beams/markers, tier regex, default penalties
 dotnet/
@@ -355,7 +382,8 @@ test-data/           local copies of Arc Drawing.bim (git-ignored), arc-request.
      - `ShortestPathResult.Cost` is unreliable and must be recomputed.
 
 **Phase 1: contract and test data.**
-- Write the JSON schemas and `routing.config.json`, pre-filled with the test case's mapping: classes, `arc.*` JSON paths, tier mapping, and the origin, outlet, stop and inlet rules.
+- **Request contract — done.** Schema, example, TS types and a jest check. See "Data contract".
+- Write the response schema and `routing.config.json`, pre-filled with the test case's mapping: classes, `arc.*` JSON paths, tier mapping, and the origin, outlet, stop and inlet rules.
 - **Use `Arch/Arc Drawing.bim` as the test case** instead of building a seed floor plan. Its 12 stops cover every tier, including two `no-route` stops, so **no test stops need adding**. Add a stop to a copy only if a test needs `sequence`.
 - `backend/imodelReader.ts` grows out of Phase 0's `briefcaseSpike.ts` read code (ECSQL, selection by `arcRole`). It's tested with jest on a local copy in `test-data/`, the same way as `backend/tests/spikes.test.ts`.
 - `tools/dump-request` uses that reader to produce `test-data/arc-request.json`. The helper can then be developed and tested without Studio.

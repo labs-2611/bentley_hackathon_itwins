@@ -1,0 +1,49 @@
+{
+  "schemaVersion": "1.0",
+  "units": "m",
+  "source": { "name": "Hand-written example: 12 x 8 m, corridor, plant room, clean lab" },
+  "system": "fire-protection",
+  "outputKind": "pipe",
+  "mode": "loop",
+  "algorithm": "astar",
+  "grid": {
+    "extent": { "min": [0, 0], "max": [12, 8] },
+    "routingHeight": 3.15,
+    "matrixSpacing": 2,
+    "legSpacing": 1,
+    "offsetHalfSpacing": true,
+    "columnClearance": 0.15
+  },
+  "penalties": {
+    "tierMultipliers": { "preferred": 1, "high": 1.5, "low": 4 },
+    "wallPenetration": 5,
+    "beamPenetration": 3,
+    "elbow": 2,
+    "crossover": 4,
+    "adjacencyMultiplier": 1.5
+  },
+  "section": { "shape": "round", "diameter": 0.1 },
+  "spaces": [
+    { "id": "0x10", "name": "Corridor", "tier": "preferred", "footprint": [[0, 0], [12, 0], [12, 2], [0, 2]], "zMin": 0, "zMax": 3.6 },
+    { "id": "0x11", "name": "Plant / riser", "spaceKey": "plant", "tier": "high", "footprint": [[0, 2], [6, 2], [6, 8], [0, 8]], "zMin": 0, "zMax": 3.6 },
+    { "id": "0x12", "name": "Clean lab", "spaceKey": "clean-lab", "tier": "prohibited", "footprint": [[6, 2], [12, 2], [12, 8], [6, 8]], "zMin": 0, "zMax": 3.6 }
+  ],
+  "walls": [
+    { "id": "0x20", "start": [0, 2], "end": [2.5, 2], "width": 0.2, "zMin": 0, "zMax": 3.6 },
+    { "id": "0x21", "start": [4, 2], "end": [8.5, 2], "width": 0.2, "zMin": 0, "zMax": 3.6 },
+    { "id": "0x22", "start": [10, 2], "end": [12, 2], "width": 0.2, "zMin": 0, "zMax": 3.6 },
+    { "id": "0x23", "start": [6, 2], "end": [6, 8], "width": 0.2, "zMin": 0, "zMax": 3.6 }
+  ],
+  "beams": [
+    { "id": "0x30", "start": [3, 0], "end": [3, 8], "width": 0.3, "zMin": 3.0, "zMax": 3.6 }
+  ],
+  "columns": [
+    { "id": "0x40", "label": "B/1", "footprint": [[2.825, -0.175], [3.175, -0.175], [3.175, 0.175], [2.825, 0.175]], "zMin": 0, "zMax": 3.6 }
+  ],
+  "origin": { "id": "0x50", "portId": "0x51", "name": "FP riser", "position": [1.5, 5, 1], "positionSource": "port", "spaceId": "0x11" },
+  "stops": [
+    { "id": "0x60", "portId": "0x61", "name": "S1", "stopId": "S1", "position": [9, 5, 1], "positionSource": "port", "spaceId": "0x12" },
+    { "id": "0x62", "portId": "0x63", "name": "S2", "stopId": "S2", "position": [11, 1, 1], "positionSource": "port", "spaceId": "0x10" }
+  ],
+  "warnings": []
+}

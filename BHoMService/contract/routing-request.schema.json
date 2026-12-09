@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:bhom-routing:routing-request",
+  "title": "RoutingRequest",
+  "description": "One routing run: the floor layout read from the iModel, the terminals to connect and the user's settings. SI units throughout: lengths and coordinates in metres (world coordinates of the iModel), costs in equivalent metres, multipliers dimensionless.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "units", "system", "outputKind", "mode", "algorithm", "grid", "penalties", "section", "spaces", "walls", "beams", "columns", "origin", "stops"],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "units": { "const": "m", "description": "Length unit of every coordinate and dimension. Always metres (SI)." },
+    "source": {
+      "description": "Where the layout was read from. Informational only.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "iModel or file name." },
+        "iModelKey": { "type": "string" },
+        "changesetId": { "type": "string", "description": "Changeset the briefcase was at. Empty for a snapshot or standalone file." }
+      }
+    },
+    "system": { "type": "string", "minLength": 1, "description": "The service being routed, e.g. fire-protection or hvac-supply. Only stops of this system are in the request." },
+    "outputKind": { "enum": ["pipe", "duct"], "description": "Whether the result becomes BH.oM.MEP.System.Pipe or Duct objects." },
+    "mode": { "enum": ["loop", "tree"], "description": "loop: origin, every stop, back to the return. tree: branches from the origin." },
+    "algorithm": { "enum": ["astar", "dijkstra"], "description": "BHoM search used for each leg." },
+    "grid": { "$ref": "#/$defs/Grid" },
+    "penalties": { "$ref": "#/$defs/Penalties" },
+    "section": { "$ref": "#/$defs/Section" },
+    "spaces": { "type": "array", "items": { "$ref": "#/$defs/Space" } },
+    "walls": { "type": "array", "items": { "$ref": "#/$defs/LinearElement" } },
+    "beams": { "type": "array", "items": { "$ref": "#/$defs/LinearElement" } },
+    "columns": { "type": "array", "items": { "$ref": "#/$defs/Column" } },
+    "origin": { "type": "object", "$ref": "#/$defs/Terminal", "unevaluatedProperties": false, "description": "Plant or riser equipment. Its outlet port is where the run starts." },
+    "return": { "type": "object", "$ref": "#/$defs/Terminal", "unevaluatedProperties": false, "description": "Where a loop ends. Optional: defaults to the origin." },
+    "stops": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Stop" } },
+    "warnings": { "type": "array", "items": { "$ref": "#/$defs/Warning" }, "description": "Problems the reader found, e.g. a stop's spaceId that disagrees with the Space it sits in." }
+  },
+  "$defs": {
+    "Id64": { "type": "string", "pattern": "^0x[0-9a-f]+$", "description": "iModel element id (Id64String)." },
+    "Length": { "type": "number", "minimum": 0, "description": "Metres." },
+    "Point2": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "[x, y] in metres." },
+    "Point3": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "[x, y, z] in metres." },
+    "Polygon": { "type": "array", "items": { "$ref": "#/$defs/Point2" }, "minItems": 3, "description": "Closed footprint in plan, counter-clockwise, first point not repeated." },
+    "Grid": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["extent", "routingHeight", "matrixSpacing", "legSpacing", "offsetHalfSpacing", "columnClearance"],
+      "properties": {
+        "extent": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min", "max"],
+          "properties": { "min": { "$ref": "#/$defs/Point2" }, "max": { "$ref": "#/$defs/Point2" } },
+          "description": "Plan extent of the floor (the union of the Spaces)."
+        },
+        "routingHeight": { "type": "number", "description": "Elevation of the routing plane, in metres." },
+        "matrixSpacing": { "type": "number", "exclusiveMinimum": 0, "description": "Grid spacing for the stop-order cost matrix (plain grid), in metres." },
+        "legSpacing": { "type": "number", "exclusiveMinimum": 0, "description": "Grid spacing for the final legs (direction-expanded grid), in metres." },
+        "offsetHalfSpacing": { "type": "boolean", "description": "Offset grid points by half a spacing from extent.min, so they sit inside Spaces rather than on their edges." },
+        "columnClearance": { "$ref": "#/$defs/Length", "description": "Extra no-go distance around each column footprint, in metres." }
+      }
+    },
+    "Penalties": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tierMultipliers", "wallPenetration", "beamPenetration", "elbow", "crossover", "adjacencyMultiplier"],
+      "properties": {
+        "tierMultipliers": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["preferred", "high", "low"],
+          "description": "Edge weight per metre for each Space tier. At least 1, so the A* heuristic stays valid. Prohibited Spaces have no multiplier: they are excluded (a stop inside one opens it at the low multiplier for its own legs).",
+          "properties": {
+            "preferred": { "type": "number", "minimum": 1 },
+            "high": { "type": "number", "minimum": 1 },
+            "low": { "type": "number", "minimum": 1 }
+          }
+        },
+        "wallPenetration": { "$ref": "#/$defs/Length", "description": "Added cost, in equivalent metres, for crossing a wall." },
+        "beamPenetration": { "$ref": "#/$defs/Length", "description": "Added cost, in equivalent metres, for crossing a beam." },
+        "elbow": { "$ref": "#/$defs/Length", "description": "Added cost, in equivalent metres, for each change of direction." },
+        "crossover": { "$ref": "#/$defs/Length", "description": "Added cost, in equivalent metres, for crossing an earlier leg at right angles." },
+        "adjacencyMultiplier": { "type": "number", "minimum": 1, "description": "Weight factor for running beside an earlier leg." }
+      }
+    },
+    "Section": {
+      "description": "Pipe or duct cross-section, in metres. Used for clearances and for the output objects.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shape", "diameter"],
+          "properties": { "shape": { "const": "round" }, "diameter": { "type": "number", "exclusiveMinimum": 0 } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shape", "width", "height"],
+          "properties": {
+            "shape": { "const": "rectangular" },
+            "width": { "type": "number", "exclusiveMinimum": 0 },
+            "height": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        }
+      ]
+    },
+    "Tier": { "enum": ["preferred", "high", "low", "prohibited"] },
+    "Space": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "tier", "footprint", "zMin", "zMax"],
+      "properties": {
+        "id": { "$ref": "#/$defs/Id64" },
+        "name": { "type": "string" },
+        "spaceKey": { "type": "string", "description": "User A's own Space key (arc.spaceId), when the Space has one." },
+        "tier": { "$ref": "#/$defs/Tier" },
+        "footprint": { "$ref": "#/$defs/Polygon" },
+        "zMin": { "type": "number" },
+        "zMax": { "type": "number" }
+      }
+    },
+    "LinearElement": {
+      "description": "A wall or beam, reduced to its centreline in plan.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "start", "end", "width", "zMin", "zMax"],
+      "properties": {
+        "id": { "$ref": "#/$defs/Id64" },
+        "start": { "$ref": "#/$defs/Point2" },
+        "end": { "$ref": "#/$defs/Point2" },
+        "width": { "type": "number", "exclusiveMinimum": 0, "description": "Wall thickness or beam width, in metres." },
+        "zMin": { "type": "number" },
+        "zMax": { "type": "number" }
+      }
+    },
+    "Column": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "footprint", "zMin", "zMax"],
+      "properties": {
+        "id": { "$ref": "#/$defs/Id64" },
+        "label": { "type": "string", "description": "Grid reference, e.g. B/2." },
+        "footprint": { "$ref": "#/$defs/Polygon" },
+        "zMin": { "type": "number" },
+        "zMax": { "type": "number" }
+      }
+    },
+    "Terminal": {
+      "description": "A marker: the equipment element and the port where the run connects to it.",
+      "type": "object",
+      "required": ["id", "name", "position", "positionSource", "spaceId"],
+      "properties": {
+        "id": { "$ref": "#/$defs/Id64", "description": "The equipment element (e.g. the Valve)." },
+        "portId": { "$ref": "#/$defs/Id64", "description": "The child port element, when there is one." },
+        "name": { "type": "string" },
+        "position": { "$ref": "#/$defs/Point3", "description": "Connection point, in metres." },
+        "positionSource": { "enum": ["port", "property", "bbox"], "description": "port: the port's Placement origin. property: the equipment's inlet/outlet property. bbox: the equipment's bounding-box centre." },
+        "spaceId": { "$ref": "#/$defs/Id64", "description": "The Space whose footprint contains the position." }
+      }
+    },
+    "Stop": {
+      "type": "object",
+      "$ref": "#/$defs/Terminal",
+      "unevaluatedProperties": false,
+      "required": ["stopId"],
+      "properties": {
+        "stopId": { "type": "string", "minLength": 1, "description": "Stable id for results and warnings (arc.routingStopId), e.g. S1." },
+        "sequence": { "type": "integer", "minimum": 1, "description": "Fixed visit order. Used only when every stop has one." }
+      }
+    },
+    "Warning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "string" },
+        "message": { "type": "string" },
+        "elementId": { "$ref": "#/$defs/Id64" }
+      }
+    }
+  }
+}
