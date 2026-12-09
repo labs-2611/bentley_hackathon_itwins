@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -22,8 +23,9 @@ namespace BH.Engine.Routing
         [Input("stops", "The stops, in request order.")]
         [Input("ret", "The return marker, or null to return to the origin.")]
         [Input("algorithm", "BHoM's A* or Dijkstra.")]
+        [Input("progress", "Optional: called after each search with the number done and the total, e.g. for a progress bar.")]
         [Output("matrix", "The cost matrix: origin, stops, then return.")]
-        public static CostMatrix CostMatrix(this PenaltyModel model, RoutingTerminal origin, List<RoutingStop> stops, RoutingTerminal ret = null, RoutingAlgorithm algorithm = RoutingAlgorithm.AStar)
+        public static CostMatrix CostMatrix(this PenaltyModel model, RoutingTerminal origin, List<RoutingStop> stops, RoutingTerminal ret = null, RoutingAlgorithm algorithm = RoutingAlgorithm.AStar, Action<int, int> progress = null)
         {
             Stopwatch watch = Stopwatch.StartNew();
             List<RoutingTerminal> terminals = new List<RoutingTerminal> { origin };
@@ -33,12 +35,15 @@ namespace BH.Engine.Routing
             int n = terminals.Count;
             double[][] costs = Enumerable.Range(0, n).Select(i => new double[n]).ToArray();
             int searched = ret == null ? n - 1 : n;
+            int total = searched * (searched - 1) / 2;
+            int done = 0;
             for (int i = 0; i < searched; i++)
             {
                 for (int j = i + 1; j < searched; j++)
                 {
                     LegRoute leg = model.RouteLeg(terminals[i], terminals[j], false, algorithm);
                     costs[i][j] = costs[j][i] = leg.Routed ? leg.SearchCost.Total : double.PositiveInfinity;
+                    progress?.Invoke(++done, total);
                 }
             }
 

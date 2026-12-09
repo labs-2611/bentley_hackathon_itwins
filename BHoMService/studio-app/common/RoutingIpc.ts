@@ -1,6 +1,13 @@
 // Frontend <-> backend IPC contract for the Phase 0 spikes. Wrap the channel with appChannel on both sides.
 export const ROUTING_CHANNEL = "routing";
 
+/** A progress line from the routing helper while it routes: the cost-matrix searches, then the legs. */
+export interface RoutingProgress {
+  stage: "matrix" | "legs";
+  done: number;
+  total: number;
+}
+
 export interface HelperSpikeResult {
   helperPath: string;
   appInstallationDir: string;

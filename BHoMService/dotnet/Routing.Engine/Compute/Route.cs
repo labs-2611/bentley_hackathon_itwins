@@ -23,8 +23,10 @@ namespace BH.Engine.Routing
             "Each straight run of a leg, risers included, becomes one Pipe or Duct segment of the request's output kind and section. \n" +
             "Costs are recomputed from each path, never taken from BHoM's ShortestPathResult.Cost.")]
         [Input("request", "The routing request.")]
+        [Input("progress", "Optional: called with the stage (\"matrix\" or \"legs\"), the steps done and the stage's total, \n" +
+            "after each cost-matrix search and each leg, e.g. for a progress bar.")]
         [Output("response", "The routing response: ok, partial (some legs failed) or failed (with an error).")]
-        public static RoutingResponse Route(this RoutingRequest request)
+        public static RoutingResponse Route(this RoutingRequest request, Action<string, int, int> progress = null)
         {
             Stopwatch watch = Stopwatch.StartNew();
             if (request?.Origin == null || request.Grid == null || request.Penalties == null)
@@ -39,7 +41,7 @@ namespace BH.Engine.Routing
             if (legModel == null)
                 return Failure(LastError() ?? "The routing grid could not be built.", watch);
 
-            CostMatrix matrix = matrixModel.CostMatrix(request.Origin, request.Stops, request.Return, request.Algorithm);
+            CostMatrix matrix = matrixModel.CostMatrix(request.Origin, request.Stops, request.Return, request.Algorithm, (done, total) => progress?.Invoke("matrix", done, total));
             List<RoutingStop> order = matrix.TourOrder().Select(i => request.Stops[i]).ToList();
 
             List<RoutingTerminal> terminals = new List<RoutingTerminal> { request.Origin };
@@ -61,6 +63,7 @@ namespace BH.Engine.Routing
                 LegRoute route = legModel.RouteLeg(terminals[i], terminals[i + 1], true, request.Algorithm, occupancy);
                 occupancy.Occupy(legModel.Grid, route);
                 legs.Add(route.ToRoutingLeg(i, Reference(terminals[i], TerminalKind.Origin), Reference(terminals[i + 1], TerminalKind.Return)));
+                progress?.Invoke("legs", i + 1, terminals.Count - 1);
                 if (!route.Routed)
                 {
                     warnings.Add(new RoutingResponseWarning { Code = "legUnreachable", Message = $"Leg {i}: {route.Message}", LegIndex = i, StopId = (terminals[i + 1] as RoutingStop)?.StopId });

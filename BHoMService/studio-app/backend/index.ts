@@ -46,6 +46,8 @@ export async function activateBackend() {
   const { productVersion } = StudioHost.runtimeInfo();
   Logger.logInfo(LOG_CATEGORY, `BHoM routing backend activated in iTwin Studio ${productVersion}`);
   unregister = RoutingIpcHandler.register();
+  // Pay the helper's cold start (loading BHoM, 15–20 s after a fresh build) now rather than on the first Run. Not awaited.
+  void helper.warmUp();
 }
 
 export async function deactivateBackend() {

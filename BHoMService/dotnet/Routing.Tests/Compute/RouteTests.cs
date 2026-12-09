@@ -46,6 +46,27 @@ namespace BH.Tests.Engine.Routing.Compute
 
         /***************************************************/
 
+        [Test]
+        public void Route_TwoStopsAndAReturn_ReportsProgressAfterEachSearchThenEachLeg()
+        {
+            RoutingRequest request = Corridor(new RoutingSpace[0]) with
+            {
+                Return = Terminal("R", 12.5, 0.5, "0xr"),
+                Stops = new List<RoutingStop> { Stop("S1", 9.5, 0.5, "0xa"), Stop("S2", 5.5, 1.5, "0xa") }
+            };
+            List<(string, int, int)> calls = new List<(string, int, int)>();
+
+            RoutingResponse response = request.Route((stage, done, total) => calls.Add((stage, done, total)));
+
+            // Origin, two stops and a return: 4 × 3 / 2 = 6 searches for the matrix, then 3 legs.
+            IEnumerable<(string, int, int)> expected = Enumerable.Range(1, 6).Select(i => ("matrix", i, 6))
+                .Concat(Enumerable.Range(1, 3).Select(i => ("legs", i, 3)));
+            Assert.That(response.Status, Is.EqualTo(RunStatus.Ok));
+            Assert.That(calls, Is.EqualTo(expected));
+        }
+
+        /***************************************************/
+
         [TestCase(RoutingMode.Tree, 1, "Only loop mode")]
         [TestCase(RoutingMode.Loop, 0, "no stops")]
         public void Route_TreeModeOrNoStops_FailsWithAnError(RoutingMode mode, int stops, string error)

@@ -76,7 +76,10 @@ namespace BH.Tests.Engine.Routing.Helper
 
             int exit = Program.Run(new[] { "--serve" }, new StringReader(string.Join("\n", lines)), output, new StringWriter());
 
-            List<JsonNode> replies = output.ToString().Split('\n', System.StringSplitOptions.RemoveEmptyEntries).Select(l => JsonNode.Parse(l)).ToList();
+            List<JsonNode> replies = output.ToString().Split('\n', System.StringSplitOptions.RemoveEmptyEntries)
+                .Select(l => JsonNode.Parse(l))
+                .Where(r => r["progress"] == null)
+                .ToList();
             Assert.Multiple(() =>
             {
                 Assert.That(exit, Is.EqualTo(0));
@@ -86,6 +89,30 @@ namespace BH.Tests.Engine.Routing.Helper
                 Assert.That(replies[1]["response"]["status"].GetValue<string>(), Is.EqualTo("ok"));
                 Assert.That(replies[3]["error"].GetValue<string>(), Does.Contain("Unknown op 'fly'"));
             });
+        }
+
+        /***************************************************/
+
+        [Test]
+        public void Run_ServeRoute_ProgressLinesBeforeTheReply()
+        {
+            string line = new JsonObject { ["id"] = 7, ["op"] = "route", ["request"] = JsonNode.Parse(SmallRequest().ToJson()) }.ToJsonString();
+            StringWriter output = new StringWriter();
+
+            Program.Run(new[] { "--serve" }, new StringReader(line), output, new StringWriter());
+
+            List<JsonNode> lines = output.ToString().Split('\n', System.StringSplitOptions.RemoveEmptyEntries).Select(l => JsonNode.Parse(l)).ToList();
+            // The origin and one stop: one matrix search, then two legs, out and back.
+            Assert.That(lines.Select(l => l["id"].GetValue<int>()), Is.All.EqualTo(7));
+            Assert.That(lines.Take(3).Select(l => l["progress"].ToJsonString()), Is.EqualTo(new[]
+            {
+                "{\"stage\":\"matrix\",\"done\":1,\"total\":1}",
+                "{\"stage\":\"legs\",\"done\":1,\"total\":2}",
+                "{\"stage\":\"legs\",\"done\":2,\"total\":2}"
+            }));
+            Assert.That(lines, Has.Count.EqualTo(4));
+            Assert.That(lines[3]["ok"].GetValue<bool>(), Is.True);
+            Assert.That(lines[3]["response"]["status"].GetValue<string>(), Is.EqualTo("ok"));
         }
 
         /***************************************************/

@@ -11,7 +11,7 @@ The aim is a working **hackathon demo**: one floor and one service run. The run 
 
 **Test case:** the live iModel **"Arc Drawing - BHoM routing"** in the iTwin "Test", which User A edits directly. It was created from `Arch/Arc Drawing.bim`, User A's "Fire protection routing sample" with 12 routing stops. Offline tests use a local snapshot of it (see "Test case" below). The `.bim` copy is no longer the test case.
 
-**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2 is done: `Routing.Helper` routes `test-data/arc-request.json` in loop mode, visiting all 12 stops and returning to the riser, and the app's `build:helper` and `HelperClient` now use it (see "Phases → Phase 2"). Phase 3, the Studio app, is under way: chunk 3.1 (no diagonal links or spurs) is done. Its chunks, status and the decisions taken at the end of Phase 2 are under "Phases → Phase 3".
+**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2 is done: `Routing.Helper` routes `test-data/arc-request.json` in loop mode, visiting all 12 stops and returning to the riser, and the app's `build:helper` and `HelperClient` now use it (see "Phases → Phase 2"). Phase 3, the Studio app, is under way: chunks 3.1 (no diagonal links or spurs) and 3.2 (progress and timeouts) are done. Its chunks, status and the decisions taken at the end of Phase 2 are under "Phases → Phase 3".
 
 Decisions so far:
 - BHoM runs in a **local .NET helper process** that **ships inside the Studio app**. BHoM comes from **NuGet**, not from `C:\ProgramData\BHoM`.
@@ -412,7 +412,7 @@ studio-app/          scaffolded with: npx @itwin/studio-apps-cli@latest apps ini
                      (the CLI names the folder after --name; renamed to studio-app, app id stays bhom-routing)
   backend/           index.ts (activateBackend, IpcHandler), helperClient.ts, routingConfig.ts, imodelReader.ts, routingRequest.ts, ductWriter.ts
                      briefcaseSpike.ts (Phase 0; replaced by imodelReader/ductWriter)
-    tests/           jest: the published helper (helperClient.test.ts: ping, spawn recovery, arc-request.json → schema-valid response),
+    tests/           jest: the published helper (helperClient.test.ts: ping, spawn recovery, arc-request.json → progress and a schema-valid response, timeouts, crash restart),
                      offline read and write on a .bim copy (spikes.test.ts),
                      contract schemas (contract.test.ts, contractSchemas.ts: ajv helper), routingConfig.test.ts,
                      imodelReader.test.ts, routingRequest.test.ts (on temp copies of the test iModels; testData.ts),
@@ -589,7 +589,7 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
 - **Helper protocol for progress.** While a `route` request runs, the helper writes `{"id", "progress": {"stage": "matrix" | "legs", "done", "total"}}` lines before the final `{"id", "ok", "response"}`. `Compute.Route` takes an optional progress callback. `HelperClient.request` takes an `onProgress` callback: lines with `progress` go to it, and the reply with `ok` resolves the request.
 - **Backend:**
   - reader (done in Phase 1): call `buildRoutingRequest` on the active briefcase with the panel's settings. Real polygon extraction is a stretch goal.
-  - `helperClient` (exists from Phase 0): add restart-on-crash, progress lines and the timeouts above, on top of the existing spawn, id matching and timeout.
+  - `helperClient` (from Phase 0): restart-on-crash, progress lines and the timeouts above, on top of the spawn and id matching — done in chunk 3.2.
   - `ductWriter`:
     - per segment, a `Box` (rectangular) or `Cone` (round) from `@itwin/core-geometry`
     - written into the "MEP Routing" model, with route metadata (service, leg, order, costs) in `jsonProperties` and `UserLabel`
@@ -619,6 +619,18 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
     - `Modify.AddTerminal` builds the L-shaped links and axis-aligned spurs described under "Routing model", step 6, and "Stops in no-go rooms".
     - Tested: L-shaped links to the four corners through four shared bend nodes, each reaching only its arrival-direction copy, the bend costing an elbow; a link that turns off a spur ending in line with grid nodes costs an elbow; terminal-to-terminal A* in an open room is the Manhattan length and the reference optimum; every A* path in the terminal tests is axis-aligned; the S1, S2 and S3 spurs end where they did in Phase 2.
     - Smoke test on `arc-request.json`: status ok, no diagonal segments (26 before, all marker links and spur ends). The cheaper Manhattan links change the cost matrix, and with it the order: S8 S9 S7 **S2** S5 S6 S12 S11 S4 S10 S1 S3 (S2 now comes between S7 and S5). 278.0 m (was 281.6), cost 669.5 (was 676.7), 72 elbows (was 77), 85 segments (was 90), 9 wall and 18 beam crossings and no crossovers, as before. Routing takes about 2.3 s, and the published helper's `--file` run gives the same result.
+  - Chunk 3.2, progress and timeouts — done.
+    - `Compute.Route(request, progress)` and `Compute.CostMatrix(…, progress)` report each matrix search and each leg. `--serve` turns them into the progress lines under "Helper protocol for progress", flushed as they happen.
+    - `HelperClient.request(body, timeoutMs?, onProgress?)`: progress lines go to `onProgress` and restart the timeout. The default timeout is 120 s (`COLD_TIMEOUT_MS`) until the running helper has answered anything, then 60 s (`WARM_TIMEOUT_MS`), so the first route after a start gets 120 s.
+    - A request that times out kills the helper, since it may be stuck in a search and would hold up every later request. When the helper exits unexpectedly (crash, kill or timeout), anything waiting gets `{ ok: false, error }`, and a fresh helper is started and warmed up. After 3 failed restarts in a row it waits for the next request; any reply resets the count. Concurrent starts share one process.
+    - `activateBackend` calls `helper.warmUp()` (a ping with 120 s, not awaited), so the cold start is paid before the first Run.
+    - Tested in NUnit: `Route`'s progress calls on a two-stop loop with a return (6 searches, then 3 legs), and `--serve`'s progress lines before the reply. In jest, on the published helper:
+      - `arc-request.json` gives 78 matrix lines, then 13 leg lines, then the reply.
+      - A warm run with a 1.5 s timeout finishes, because the timeout restarts on each line: the run takes 2.0–6.2 s, and the longest wait for a line is 0.2–0.8 s.
+      - Killing the helper mid-route fails that request, and a fresh helper is warmed up and answers.
+      - A 50 ms timeout rejects the request and replaces the helper.
+      - `activateBackend` starts the warm-up.
+    - The Phase 0 widget's "Run helper" button still gets an error until chunk 3.4 replaces it.
 - **Stretch: auto-route on model changes.** A user changes the room layout or the room classification in the iModel, and the app reroutes by itself.
   - An "Auto-route" toggle in the widget, off by default.
   - The backend listens for changes to the active briefcase: local transactions (`TxnManager` events such as `onCommitted` and `onChangesApplied`) and pulled changesets. Confirm the exact events in `@itwin/core-backend` 5.15 at the start of the chunk.

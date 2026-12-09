@@ -63,6 +63,7 @@ namespace BH.Routing.Helper
 
         // In:  {"id": 1, "op": "route", "request": {…}} | {"id": 2, "op": "ping"} | {"id": 3, "op": "shutdown"}
         // Out: {"id": 1, "ok": true, "response": {…}} | {"id": 2, "ok": true, "helperDir": …, "bhomEngineFrom": …} | {"id": 3, "ok": true}
+        // While a route runs, progress lines come before its reply: {"id": 1, "progress": {"stage": "matrix" | "legs", "done": 40, "total": 78}}.
         // ok is false, with an error, only when the line itself cannot be handled. A routing failure is a response with status "failed".
         private static int Serve(TextReader input, TextWriter output, TextWriter error)
         {
@@ -86,8 +87,14 @@ namespace BH.Routing.Helper
                             JsonNode request = message["request"];
                             if (request == null)
                                 throw new InvalidOperationException("A route message needs a request.");
+                            JsonNode id = reply["id"];
+                            RoutingResponse response = Route(request.ToJsonString(), (stage, done, total) => Write(output, new JsonObject
+                            {
+                                ["id"] = id?.DeepClone(),
+                                ["progress"] = new JsonObject { ["stage"] = stage, ["done"] = done, ["total"] = total }
+                            }));
                             reply["ok"] = true;
-                            reply["response"] = JsonNode.Parse(Route(request.ToJsonString()).ToJson());
+                            reply["response"] = JsonNode.Parse(response.ToJson());
                             break;
                         case "ping":
                             reply["ok"] = true;
@@ -109,8 +116,7 @@ namespace BH.Routing.Helper
                     reply["error"] = e.Message;
                 }
 
-                output.WriteLine(reply.ToJsonString());
-                output.Flush();
+                Write(output, reply);
                 if (shutdown)
                     return 0;
             }
@@ -120,12 +126,21 @@ namespace BH.Routing.Helper
 
         /***************************************************/
 
+        // One JSON object per line, flushed at once so the backend sees progress as it happens.
+        private static void Write(TextWriter output, JsonObject message)
+        {
+            output.WriteLine(message.ToJsonString());
+            output.Flush();
+        }
+
+        /***************************************************/
+
         // A request that cannot be read gives a failed response with BHoM's reason, rather than no response.
-        private static RoutingResponse Route(string json)
+        private static RoutingResponse Route(string json, Action<string, int, int> progress = null)
         {
             RoutingRequest request = BH.Engine.Routing.Convert.ToRoutingRequest(json);
             if (request != null)
-                return request.Route();
+                return request.Route(progress);
 
             string reason = BH.Engine.Base.Query.CurrentEvents()
                 .LastOrDefault(e => e.Type == BH.oM.Base.Debugging.EventType.Error)?
