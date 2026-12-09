@@ -1,0 +1,1526 @@
+{
+  "schemaVersion": "1.0",
+  "units": "m",
+  "source": {
+    "name": "Arc Drawing - BHoM routing",
+    "iModelKey": "0bbafb07-5647-40e1-8cbb-bf393844055b",
+    "changesetId": "4cebc101d9ccf1ced2d9008c4a92ff0ef7099570"
+  },
+  "system": "fire-protection",
+  "outputKind": "pipe",
+  "mode": "loop",
+  "algorithm": "astar",
+  "grid": {
+    "extent": {
+      "min": [0, 0],
+      "max": [60, 38]
+    },
+    "routingHeight": 3.15,
+    "matrixSpacing": 2,
+    "legSpacing": 1,
+    "offsetHalfSpacing": true,
+    "columnClearance": 0.15
+  },
+  "penalties": {
+    "tierMultipliers": {
+      "preferred": 1,
+      "high": 1.5,
+      "low": 4
+    },
+    "wallPenetration": 5,
+    "beamPenetration": 3,
+    "elbow": 2,
+    "crossover": 4,
+    "adjacencyMultiplier": 1.5
+  },
+  "section": {
+    "shape": "round",
+    "diameter": 0.1
+  },
+  "spaces": [
+    {
+      "id": "0xa2",
+      "name": "South perimeter",
+      "tier": "preferred",
+      "footprint": [
+        [0, 0],
+        [60, 0],
+        [60, 2],
+        [0, 2]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xa3",
+      "name": "South cross corridor",
+      "spaceKey": "space-27-mxg0ag03",
+      "tier": "preferred",
+      "footprint": [
+        [0, 12],
+        [60, 12],
+        [60, 15],
+        [0, 15]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xa4",
+      "name": "North cross corridor",
+      "spaceKey": "space-28-mxg0ag03",
+      "tier": "preferred",
+      "footprint": [
+        [0, 23],
+        [60, 23],
+        [60, 26],
+        [0, 26]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xa5",
+      "name": "North perimeter",
+      "tier": "preferred",
+      "footprint": [
+        [0, 36],
+        [60, 36],
+        [60, 38],
+        [0, 38]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xa6",
+      "name": "North passage 1",
+      "tier": "preferred",
+      "footprint": [
+        [0, 26],
+        [2, 26],
+        [2, 36],
+        [0, 36]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xa7",
+      "name": "Open office",
+      "spaceKey": "space-2b-mxg0ag04",
+      "tier": "prohibited",
+      "footprint": [
+        [2, 26],
+        [19, 26],
+        [19, 36],
+        [2, 36]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xa8",
+      "name": "North passage 2",
+      "tier": "preferred",
+      "footprint": [
+        [19, 26],
+        [21, 26],
+        [21, 36],
+        [19, 36]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xa9",
+      "name": "Clean lab",
+      "spaceKey": "space-2i-mxg0ag04",
+      "tier": "prohibited",
+      "footprint": [
+        [21, 26],
+        [37, 26],
+        [37, 36],
+        [21, 36]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xaa",
+      "name": "North passage 3",
+      "tier": "preferred",
+      "footprint": [
+        [37, 26],
+        [39, 26],
+        [39, 36],
+        [37, 36]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xab",
+      "name": "Meeting suite",
+      "spaceKey": "space-2p-mxg0ag04",
+      "tier": "low",
+      "footprint": [
+        [39, 26],
+        [58, 26],
+        [58, 36],
+        [39, 36]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xac",
+      "name": "North east passage",
+      "tier": "preferred",
+      "footprint": [
+        [58, 26],
+        [60, 26],
+        [60, 36],
+        [58, 36]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xad",
+      "name": "Central passage 1",
+      "tier": "preferred",
+      "footprint": [
+        [0, 15],
+        [2, 15],
+        [2, 23],
+        [0, 23]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xae",
+      "name": "Plant / riser",
+      "tier": "high",
+      "footprint": [
+        [2, 15],
+        [11, 15],
+        [11, 23],
+        [2, 23]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xaf",
+      "name": "Central passage 2",
+      "tier": "preferred",
+      "footprint": [
+        [11, 15],
+        [14, 15],
+        [14, 23],
+        [11, 23]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xb0",
+      "name": "Secure archive",
+      "spaceKey": "space-34-mxg0ag04",
+      "tier": "prohibited",
+      "footprint": [
+        [14, 15],
+        [30, 15],
+        [30, 23],
+        [14, 23]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xb1",
+      "name": "Central passage 3",
+      "tier": "preferred",
+      "footprint": [
+        [30, 15],
+        [33, 15],
+        [33, 23],
+        [30, 23]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xb2",
+      "name": "Workplace",
+      "spaceKey": "space-3b-mxg0ag04",
+      "tier": "high",
+      "footprint": [
+        [33, 15],
+        [58, 15],
+        [58, 23],
+        [33, 23]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xb3",
+      "name": "Central east passage",
+      "tier": "preferred",
+      "footprint": [
+        [58, 15],
+        [60, 15],
+        [60, 23],
+        [58, 23]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xb4",
+      "name": "South passage 1",
+      "tier": "preferred",
+      "footprint": [
+        [0, 2],
+        [2, 2],
+        [2, 12],
+        [0, 12]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xb5",
+      "name": "Meeting rooms",
+      "spaceKey": "space-3j-mxg0ag04",
+      "tier": "low",
+      "footprint": [
+        [2, 2],
+        [19, 2],
+        [19, 12],
+        [2, 12]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xb6",
+      "name": "South passage 2",
+      "tier": "preferred",
+      "footprint": [
+        [19, 2],
+        [21, 2],
+        [21, 12],
+        [19, 12]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xb7",
+      "name": "Support",
+      "spaceKey": "space-3q-mxg0ag04",
+      "tier": "high",
+      "footprint": [
+        [21, 2],
+        [37, 2],
+        [37, 12],
+        [21, 12]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xb8",
+      "name": "South passage 3",
+      "tier": "preferred",
+      "footprint": [
+        [37, 2],
+        [39, 2],
+        [39, 12],
+        [37, 12]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xb9",
+      "name": "Served zone",
+      "spaceKey": "space-3x-mxg0ag04",
+      "tier": "high",
+      "footprint": [
+        [39, 2],
+        [58, 2],
+        [58, 12],
+        [39, 12]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0xba",
+      "name": "South east passage",
+      "tier": "preferred",
+      "footprint": [
+        [58, 2],
+        [60, 2],
+        [60, 12],
+        [58, 12]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    }
+  ],
+  "walls": [
+    {
+      "id": "0x2d",
+      "start": [0, 0],
+      "end": [60, 0],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x2e",
+      "start": [0, 38],
+      "end": [60, 38],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x2f",
+      "start": [0, 0],
+      "end": [0, 38],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x30",
+      "start": [60, 0],
+      "end": [60, 38],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x31",
+      "start": [2, 26],
+      "end": [2, 36],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x32",
+      "start": [19, 26],
+      "end": [19, 36],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x33",
+      "start": [2, 36],
+      "end": [19, 36],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x34",
+      "start": [2, 26],
+      "end": [9.75, 26],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x35",
+      "start": [11.25, 26],
+      "end": [19, 26],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x36",
+      "start": [21, 26],
+      "end": [21, 36],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x37",
+      "start": [37, 26],
+      "end": [37, 36],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x38",
+      "start": [21, 36],
+      "end": [37, 36],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x39",
+      "start": [21, 26],
+      "end": [28.25, 26],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x3a",
+      "start": [29.75, 26],
+      "end": [37, 26],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x3b",
+      "start": [39, 26],
+      "end": [39, 36],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x3c",
+      "start": [58, 26],
+      "end": [58, 36],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x3d",
+      "start": [39, 36],
+      "end": [58, 36],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x3e",
+      "start": [39, 26],
+      "end": [47.75, 26],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x3f",
+      "start": [49.25, 26],
+      "end": [58, 26],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x40",
+      "start": [2, 15],
+      "end": [2, 23],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x41",
+      "start": [11, 15],
+      "end": [11, 23],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x42",
+      "start": [2, 23],
+      "end": [11, 23],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x43",
+      "start": [2, 15],
+      "end": [5.75, 15],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x44",
+      "start": [7.25, 15],
+      "end": [11, 15],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x45",
+      "start": [14, 15],
+      "end": [14, 23],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x46",
+      "start": [30, 15],
+      "end": [30, 23],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x47",
+      "start": [14, 23],
+      "end": [30, 23],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x48",
+      "start": [14, 15],
+      "end": [21.25, 15],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x49",
+      "start": [22.75, 15],
+      "end": [30, 15],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x4a",
+      "start": [33, 15],
+      "end": [33, 23],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x4b",
+      "start": [58, 15],
+      "end": [58, 23],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x4c",
+      "start": [33, 23],
+      "end": [58, 23],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x4d",
+      "start": [33, 15],
+      "end": [44.75, 15],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x4e",
+      "start": [46.25, 15],
+      "end": [58, 15],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x4f",
+      "start": [2, 2],
+      "end": [2, 12],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x50",
+      "start": [19, 2],
+      "end": [19, 12],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x51",
+      "start": [2, 2],
+      "end": [19, 2],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x52",
+      "start": [2, 12],
+      "end": [9.75, 12],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x53",
+      "start": [11.25, 12],
+      "end": [19, 12],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x54",
+      "start": [21, 2],
+      "end": [21, 12],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x55",
+      "start": [37, 2],
+      "end": [37, 12],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x56",
+      "start": [21, 2],
+      "end": [37, 2],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x57",
+      "start": [21, 12],
+      "end": [28.25, 12],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x58",
+      "start": [29.75, 12],
+      "end": [37, 12],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x59",
+      "start": [39, 2],
+      "end": [39, 12],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x5a",
+      "start": [58, 2],
+      "end": [58, 12],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x5b",
+      "start": [39, 2],
+      "end": [58, 2],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x5c",
+      "start": [39, 12],
+      "end": [47.75, 12],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x5d",
+      "start": [49.25, 12],
+      "end": [58, 12],
+      "width": 0.2,
+      "zMin": 0,
+      "zMax": 3.6
+    }
+  ],
+  "beams": [
+    {
+      "id": "0x95",
+      "start": [0, 0],
+      "end": [0, 38],
+      "width": 0.3,
+      "zMin": 3,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x96",
+      "start": [6, 0],
+      "end": [6, 38],
+      "width": 0.3,
+      "zMin": 3,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x97",
+      "start": [12, 0],
+      "end": [12, 38],
+      "width": 0.3,
+      "zMin": 3,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x98",
+      "start": [18, 0],
+      "end": [18, 38],
+      "width": 0.3,
+      "zMin": 3,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x99",
+      "start": [24, 0],
+      "end": [24, 38],
+      "width": 0.3,
+      "zMin": 3,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x9a",
+      "start": [30, 0],
+      "end": [30, 38],
+      "width": 0.3,
+      "zMin": 3,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x9b",
+      "start": [36, 0],
+      "end": [36, 38],
+      "width": 0.3,
+      "zMin": 3,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x9c",
+      "start": [42, 0],
+      "end": [42, 38],
+      "width": 0.3,
+      "zMin": 3,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x9d",
+      "start": [48, 0],
+      "end": [48, 38],
+      "width": 0.3,
+      "zMin": 3,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x9e",
+      "start": [54, 0],
+      "end": [54, 38],
+      "width": 0.3,
+      "zMin": 3,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x9f",
+      "start": [60, 0],
+      "end": [60, 38],
+      "width": 0.3,
+      "zMin": 3,
+      "zMax": 3.6
+    }
+  ],
+  "columns": [
+    {
+      "id": "0x67",
+      "label": "A/1",
+      "footprint": [
+        [-0.175, -0.175],
+        [0.175, -0.175],
+        [0.175, 0.175],
+        [-0.175, 0.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x68",
+      "label": "B/1",
+      "footprint": [
+        [5.825, -0.175],
+        [6.175, -0.175],
+        [6.175, 0.175],
+        [5.825, 0.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x69",
+      "label": "C/1",
+      "footprint": [
+        [11.825, -0.175],
+        [12.175, -0.175],
+        [12.175, 0.175],
+        [11.825, 0.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x6a",
+      "label": "D/1",
+      "footprint": [
+        [17.825, -0.175],
+        [18.175, -0.175],
+        [18.175, 0.175],
+        [17.825, 0.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x6b",
+      "label": "E/1",
+      "footprint": [
+        [23.825, -0.175],
+        [24.175, -0.175],
+        [24.175, 0.175],
+        [23.825, 0.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x6c",
+      "label": "F/1",
+      "footprint": [
+        [29.825, -0.175],
+        [30.175, -0.175],
+        [30.175, 0.175],
+        [29.825, 0.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x6d",
+      "label": "G/1",
+      "footprint": [
+        [35.825, -0.175],
+        [36.175, -0.175],
+        [36.175, 0.175],
+        [35.825, 0.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x6e",
+      "label": "H/1",
+      "footprint": [
+        [41.825, -0.175],
+        [42.175, -0.175],
+        [42.175, 0.175],
+        [41.825, 0.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x6f",
+      "label": "I/1",
+      "footprint": [
+        [47.825, -0.175],
+        [48.175, -0.175],
+        [48.175, 0.175],
+        [47.825, 0.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x70",
+      "label": "J/1",
+      "footprint": [
+        [53.825, -0.175],
+        [54.175, -0.175],
+        [54.175, 0.175],
+        [53.825, 0.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x71",
+      "label": "K/1",
+      "footprint": [
+        [59.825, -0.175],
+        [60.175, -0.175],
+        [60.175, 0.175],
+        [59.825, 0.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x72",
+      "label": "A/2",
+      "footprint": [
+        [-0.175, 11.825],
+        [0.175, 11.825],
+        [0.175, 12.175],
+        [-0.175, 12.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x73",
+      "label": "B/2",
+      "footprint": [
+        [5.825, 11.825],
+        [6.175, 11.825],
+        [6.175, 12.175],
+        [5.825, 12.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x74",
+      "label": "C/2",
+      "footprint": [
+        [11.825, 11.825],
+        [12.175, 11.825],
+        [12.175, 12.175],
+        [11.825, 12.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x75",
+      "label": "D/2",
+      "footprint": [
+        [17.825, 11.825],
+        [18.175, 11.825],
+        [18.175, 12.175],
+        [17.825, 12.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x76",
+      "label": "E/2",
+      "footprint": [
+        [23.825, 11.825],
+        [24.175, 11.825],
+        [24.175, 12.175],
+        [23.825, 12.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x77",
+      "label": "F/2",
+      "footprint": [
+        [29.825, 11.825],
+        [30.175, 11.825],
+        [30.175, 12.175],
+        [29.825, 12.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x78",
+      "label": "G/2",
+      "footprint": [
+        [35.825, 11.825],
+        [36.175, 11.825],
+        [36.175, 12.175],
+        [35.825, 12.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x79",
+      "label": "H/2",
+      "footprint": [
+        [41.825, 11.825],
+        [42.175, 11.825],
+        [42.175, 12.175],
+        [41.825, 12.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x7a",
+      "label": "I/2",
+      "footprint": [
+        [47.825, 11.825],
+        [48.175, 11.825],
+        [48.175, 12.175],
+        [47.825, 12.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x7b",
+      "label": "J/2",
+      "footprint": [
+        [53.825, 11.825],
+        [54.175, 11.825],
+        [54.175, 12.175],
+        [53.825, 12.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x7c",
+      "label": "K/2",
+      "footprint": [
+        [59.825, 11.825],
+        [60.175, 11.825],
+        [60.175, 12.175],
+        [59.825, 12.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x7d",
+      "label": "A/3",
+      "footprint": [
+        [-0.175, 25.825],
+        [0.175, 25.825],
+        [0.175, 26.175],
+        [-0.175, 26.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x7e",
+      "label": "B/3",
+      "footprint": [
+        [5.825, 25.825],
+        [6.175, 25.825],
+        [6.175, 26.175],
+        [5.825, 26.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x7f",
+      "label": "C/3",
+      "footprint": [
+        [11.825, 25.825],
+        [12.175, 25.825],
+        [12.175, 26.175],
+        [11.825, 26.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x80",
+      "label": "D/3",
+      "footprint": [
+        [17.825, 25.825],
+        [18.175, 25.825],
+        [18.175, 26.175],
+        [17.825, 26.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x81",
+      "label": "E/3",
+      "footprint": [
+        [23.825, 25.825],
+        [24.175, 25.825],
+        [24.175, 26.175],
+        [23.825, 26.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x82",
+      "label": "F/3",
+      "footprint": [
+        [29.825, 25.825],
+        [30.175, 25.825],
+        [30.175, 26.175],
+        [29.825, 26.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x83",
+      "label": "G/3",
+      "footprint": [
+        [35.825, 25.825],
+        [36.175, 25.825],
+        [36.175, 26.175],
+        [35.825, 26.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x84",
+      "label": "H/3",
+      "footprint": [
+        [41.825, 25.825],
+        [42.175, 25.825],
+        [42.175, 26.175],
+        [41.825, 26.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x85",
+      "label": "I/3",
+      "footprint": [
+        [47.825, 25.825],
+        [48.175, 25.825],
+        [48.175, 26.175],
+        [47.825, 26.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x86",
+      "label": "J/3",
+      "footprint": [
+        [53.825, 25.825],
+        [54.175, 25.825],
+        [54.175, 26.175],
+        [53.825, 26.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x87",
+      "label": "K/3",
+      "footprint": [
+        [59.825, 25.825],
+        [60.175, 25.825],
+        [60.175, 26.175],
+        [59.825, 26.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x88",
+      "label": "A/4",
+      "footprint": [
+        [-0.175, 37.825],
+        [0.175, 37.825],
+        [0.175, 38.175],
+        [-0.175, 38.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x89",
+      "label": "B/4",
+      "footprint": [
+        [5.825, 37.825],
+        [6.175, 37.825],
+        [6.175, 38.175],
+        [5.825, 38.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x8a",
+      "label": "C/4",
+      "footprint": [
+        [11.825, 37.825],
+        [12.175, 37.825],
+        [12.175, 38.175],
+        [11.825, 38.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x8b",
+      "label": "D/4",
+      "footprint": [
+        [17.825, 37.825],
+        [18.175, 37.825],
+        [18.175, 38.175],
+        [17.825, 38.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x8c",
+      "label": "E/4",
+      "footprint": [
+        [23.825, 37.825],
+        [24.175, 37.825],
+        [24.175, 38.175],
+        [23.825, 38.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x8d",
+      "label": "F/4",
+      "footprint": [
+        [29.825, 37.825],
+        [30.175, 37.825],
+        [30.175, 38.175],
+        [29.825, 38.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x8e",
+      "label": "G/4",
+      "footprint": [
+        [35.825, 37.825],
+        [36.175, 37.825],
+        [36.175, 38.175],
+        [35.825, 38.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x8f",
+      "label": "H/4",
+      "footprint": [
+        [41.825, 37.825],
+        [42.175, 37.825],
+        [42.175, 38.175],
+        [41.825, 38.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x90",
+      "label": "I/4",
+      "footprint": [
+        [47.825, 37.825],
+        [48.175, 37.825],
+        [48.175, 38.175],
+        [47.825, 38.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x91",
+      "label": "J/4",
+      "footprint": [
+        [53.825, 37.825],
+        [54.175, 37.825],
+        [54.175, 38.175],
+        [53.825, 38.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    },
+    {
+      "id": "0x92",
+      "label": "K/4",
+      "footprint": [
+        [59.825, 37.825],
+        [60.175, 37.825],
+        [60.175, 38.175],
+        [59.825, 38.175]
+      ],
+      "zMin": 0,
+      "zMax": 3.6
+    }
+  ],
+  "origin": {
+    "id": "0xbd",
+    "portId": "0xbe",
+    "name": "FP riser – L1",
+    "position": [7, 18, 1],
+    "positionSource": "port",
+    "spaceId": "0xae"
+  },
+  "stops": [
+    {
+      "id": "0xbf",
+      "portId": "0xc0",
+      "name": "S1",
+      "position": [22.346632, 30.943372, 1],
+      "positionSource": "port",
+      "spaceId": "0xa9",
+      "stopId": "routing-stop-44-mxg0am1y"
+    },
+    {
+      "id": "0xc1",
+      "portId": "0xc2",
+      "name": "S2",
+      "position": [28.524238, 19.102961, 1],
+      "positionSource": "port",
+      "spaceId": "0xb0",
+      "stopId": "routing-stop-45-mxg0ap81"
+    },
+    {
+      "id": "0xc3",
+      "portId": "0xc4",
+      "name": "S3",
+      "position": [9.888459, 30.943372, 1],
+      "positionSource": "port",
+      "spaceId": "0xa7",
+      "stopId": "routing-stop-46-mxg0as6w"
+    },
+    {
+      "id": "0xc5",
+      "portId": "0xc6",
+      "name": "S4",
+      "position": [49.939938, 30.771772, 1],
+      "positionSource": "port",
+      "spaceId": "0xab",
+      "stopId": "routing-stop-47-mxg0au1l"
+    },
+    {
+      "id": "0xc7",
+      "portId": "0xc8",
+      "name": "S5",
+      "position": [45.512654, 19.1716, 1],
+      "positionSource": "port",
+      "spaceId": "0xb2",
+      "stopId": "routing-stop-48-mxg0av5k"
+    },
+    {
+      "id": "0xc9",
+      "portId": "0xca",
+      "name": "S6",
+      "position": [49.116258, 6.953669, 1],
+      "positionSource": "port",
+      "spaceId": "0xb9",
+      "stopId": "routing-stop-49-mxg0awqb"
+    },
+    {
+      "id": "0xcb",
+      "portId": "0xcc",
+      "name": "S7",
+      "position": [28.867439, 6.850709, 1],
+      "positionSource": "port",
+      "spaceId": "0xb7",
+      "stopId": "routing-stop-4a-mxg0axq5"
+    },
+    {
+      "id": "0xcd",
+      "portId": "0xce",
+      "name": "S8",
+      "position": [10.231661, 6.919348, 1],
+      "positionSource": "port",
+      "spaceId": "0xb5",
+      "stopId": "routing-stop-4b-mxg0ayoc"
+    },
+    {
+      "id": "0xcf",
+      "portId": "0xd0",
+      "name": "S9",
+      "position": [28.112397, 13.405834, 1],
+      "positionSource": "port",
+      "spaceId": "0xa3",
+      "stopId": "routing-stop-4c-mxg0b0f0"
+    },
+    {
+      "id": "0xd1",
+      "portId": "0xd2",
+      "name": "S10",
+      "position": [31.956242, 24.388245, 1],
+      "positionSource": "port",
+      "spaceId": "0xa4",
+      "stopId": "routing-stop-4d-mxg0b2m5"
+    },
+    {
+      "id": "0xd3",
+      "portId": "0xd4",
+      "name": "S11",
+      "position": [57.353065, 24.491206, 1],
+      "positionSource": "port",
+      "spaceId": "0xa4",
+      "stopId": "routing-stop-4e-mxg0b4b0"
+    },
+    {
+      "id": "0xd5",
+      "portId": "0xd6",
+      "name": "S12",
+      "position": [57.318748, 13.508794, 1],
+      "positionSource": "port",
+      "spaceId": "0xa3",
+      "stopId": "routing-stop-4f-mxg0b5q8"
+    }
+  ],
+  "warnings": [
+    {
+      "code": "stopInProhibitedSpace",
+      "message": "S1 is in 'Clean lab', which is no-route; the router must open it for this stop.",
+      "elementId": "0xbf"
+    },
+    {
+      "code": "stopInProhibitedSpace",
+      "message": "S2 is in 'Secure archive', which is no-route; the router must open it for this stop.",
+      "elementId": "0xc1"
+    },
+    {
+      "code": "stopInProhibitedSpace",
+      "message": "S3 is in 'Open office', which is no-route; the router must open it for this stop.",
+      "elementId": "0xc3"
+    }
+  ]
+}

@@ -11,7 +11,7 @@ The aim is a working **hackathon demo**: one floor and one service run. The run 
 
 **Test case:** the live iModel **"Arc Drawing - BHoM routing"** in the iTwin "Test", which User A edits directly. It was created from `Arch/Arc Drawing.bim`, User A's "Fire protection routing sample" with 12 routing stops. Offline tests use a local snapshot of it (see "Test case" below). The `.bim` copy is no longer the test case.
 
-**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is in progress: the request and response contract and `routing.config.json` are done (see "Data contract" and "Routing configuration"), and the reader reads Spaces, Walls, Beams and Columns.
+**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2, the routing helper, is next.
 
 Decisions so far:
 - BHoM runs in a **local .NET helper process** that **ships inside the Studio app**. BHoM comes from **NuGet**, not from `C:\ProgramData\BHoM`.
@@ -147,6 +147,7 @@ The iModel `0bbafb07-5647-40e1-8cbb-bf393844055b` in the iTwin "Test". It was cr
 **Offline snapshot for tests and tools.** `tools/snapshot-briefcase` copies the local briefcase that Curtis keeps (`%LOCALAPPDATA%\iModelJs\imodels\<id>\briefcases\Studio\`, plus its `-wal`) to `test-data/Arc Drawing - live.bim` and converts the copy to standalone.
 - It needs no token and makes no iTwin Platform call, but Curtis must have opened the iModel and pulled the changes you want.
 - The jest expectations are pinned to the snapshot they were written against, currently **changeset 7** (`4cebc101…`). After refreshing the snapshot, a failing test means User A's data changed.
+- `tools/dump-request` writes `test-data/arc-request.json` from the snapshot, using the app's own reader and config. The file is committed, so the helper can be built and tested without Studio or the snapshot. A jest test fails when the file no longer matches what the reader gives, so regenerate it after changing the reader, the config or the snapshot.
 - The `Arc Drawing - copy.bim` of the original file is now used only by the Phase 0 spike tests.
 
 **Changes in the live iModel since `Arc Drawing.bim`** (changeset 7):
@@ -452,7 +453,7 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
      - BHoM A* is fast enough, so the custom fast solver isn't needed.
      - `ShortestPathResult.Cost` is unreliable and must be recomputed.
 
-**Phase 1: contract and test data.**
+**Phase 1: contract and test data — done.**
 - **Request and response contract — done.** Schemas, examples, TS types and jest checks. See "Data contract".
 - **`routing.config.json` — done.** Pre-filled with the test case's mapping: classes, `arc.*` JSON paths, tier rules, the origin, outlet, stop and inlet rules, systems and defaults. It has a checked, typed loader. See "Routing configuration".
 - **Use the live iModel "Arc Drawing - BHoM routing" as the test case**, through its local snapshot `test-data/Arc Drawing - live.bim`, instead of building a seed floor plan. Its 12 stops cover every tier, including three `no-route` stops (changeset 7), so **no test stops need adding**. Add a stop to a copy only if a test needs `sequence`.
@@ -460,7 +461,7 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
 - `backend/imodelReader.ts` grows out of Phase 0's `briefcaseSpike.ts` read code (ECSQL, selection by `arcRole`). It's tested with jest on a local copy in `test-data/`, the same way as `backend/tests/spikes.test.ts`.
   - **Spaces, Walls, Beams and Columns — done** (`readBuildingElements`): footprints, centrelines, tiers (from the `ArcRouting` aspect) and the floor extent, driven by `routing.config.json`. It's tested on the live snapshot, with a JSON-fallback test on the old copy. See "Reading rules".
   - **Markers and the `RoutingRequest` — done** (`backend/routingRequest.ts`, `buildRoutingRequest`): the origin and stops from their ports, their Spaces by point-in-footprint, and config defaults for the system, grid and penalties. On the live snapshot the request validates against the schema. See "Reading rules".
-- `tools/dump-request` uses that reader to produce `test-data/arc-request.json`. The helper can then be developed and tested without Studio.
+- **`test-data/arc-request.json` — done.** `tools/dump-request` produces it with that reader (fire protection, loop, 12 stops, changeset 7), and jest validates it against the schema. The helper can now be developed and tested without Studio.
 
 **Phase 2: routing helper (C#).**
 - RoutingGrid, PenaltyModel, ToBHoMGraph, TurnExpansion, LegRouter (BHoM A*/Dijkstra), CostMatrix, TourOrder, stitching and ToDucts. TreeRouter comes after loop mode works.
@@ -478,7 +479,7 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
   - occupancy: the return leg doesn't run along the outbound leg, and a crossing costs `crossoverPenalty`
   - columns: no grid point inside a column footprint plus clearance
   - leg cost: the reported cost equals Σ length × weight of the path, and equals the reference Dijkstra optimum. This guards against the BHoM `Cost` bug.
-  - test case smoke test: `arc-request.json` routes from the riser outlet at (7, 18) and visits all 12 stops. It enters Clean lab and Secure archive only on the legs to S1 and S2, with a warning for each. Beam crossings fall as `beamPenetrationPenalty` rises.
+  - test case smoke test: `arc-request.json` routes from the riser outlet at (7, 18) and visits all 12 stops. It enters Clean lab, Secure archive and Open office only on the legs to S1, S2 and S3, with a warning for each. Beam crossings fall as `penalties.beamPenetration` rises.
 - A CLI mode (`--file`) that reads a request JSON, so it can be tested without Studio.
 
 **Phase 3: Studio app.**
