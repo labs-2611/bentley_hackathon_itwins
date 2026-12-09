@@ -11,7 +11,7 @@ The aim is a working **hackathon demo**: one floor and one service run. The run 
 
 **Test case:** the live iModel **"Arc Drawing - BHoM routing"** in the iTwin "Test", which User A edits directly. It was created from `Arch/Arc Drawing.bim`, User A's "Fire protection routing sample" with 12 routing stops. Offline tests use a local snapshot of it (see "Test case" below). The `.bim` copy is no longer the test case.
 
-**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2, the routing helper, is in progress: the .NET projects are in (see "Phases → Phase 2").
+**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2, the routing helper, is in progress: the .NET projects and the C# request records are in (see "Phases → Phase 2").
 
 Decisions so far:
 - BHoM runs in a **local .NET helper process** that **ships inside the Studio app**. BHoM comes from **NuGet**, not from `C:\ProgramData\BHoM`.
@@ -303,7 +303,8 @@ All penalties come from the request, so User C can compare runs with different s
 
 ## Data contract
 
-The JSON Schemas in `contract/` (draft 2020-12) are the source of truth. `studio-app/common/RoutingContract.ts` mirrors them in TypeScript, and Phase 2 adds C# records. Change the schema first, then the types.
+The JSON Schemas in `contract/` (draft 2020-12) are the source of truth. `studio-app/common/RoutingContract.ts` mirrors them in TypeScript, and the records in `dotnet/Routing.Engine/Contract/` (namespace `BH.Routing.Contract`, same type names as the TypeScript) mirror them in C#. Change the schema first, then both sets of types.
+- The C# side reads and writes the JSON with `BH.Engine.Routing.Convert.ToRoutingRequest` and `ToJson`: camelCase names, enum values as the schema's strings, null optional fields left out. Unknown properties, a `schemaVersion` other than "1.0" and units other than "m" are rejected, with a BHoM error and a null result. The JSON Schema keeps the field descriptions; the records carry a `[Description]` per type.
 - **SI units throughout**, as in BHoM: coordinates and lengths in metres (the iModel's world coordinates), penalties and costs in equivalent metres of length, times in seconds, multipliers dimensionless. Both documents carry `units: "m"` and the schemas reject anything else.
 - Element ids are Id64 strings (`0x…`), so results and warnings can point back at iModel elements.
 - Jest validates against the schemas with `ajv` (a devDependency, used only in tests and tools) in strict mode.
@@ -389,7 +390,7 @@ dotnet/
   Directory.Packages.props   pins BHoM / BHoM.Engine 10.0.0-alpha.5.0
   Spike.BHoM/        Phase 0 console: self-test, --bench, --serve. Retired when Routing.Helper lands
   Routing.Helper/    .NET 9 console: stdin/stdout JSON-lines loop and --file CLI mode (a placeholder `Main` for now)
-  Routing.Engine/    net9.0. Contract/: C# contract records (BH.Routing.Contract) and Convert/: contract JSON, next.
+  Routing.Engine/    net9.0. Contract/: C# contract records (BH.Routing.Contract). Convert/: contract JSON.
                      Later: RoutingGrid, PenaltyModel, ToBHoMGraph, TurnExpansion, CostMatrix, TourOrder,
                      LegRouter, TreeRouter, ToDucts (BHoM-style static classes in BH.Engine.Routing, objects in BH.oM.Routing)
   Routing.Tests/     NUnit 3, as BHoM's Test_Toolkit and BHoM_Engine tests use (namespace BH.Tests.Engine.Routing):
@@ -491,7 +492,8 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
 - **No BHoM copyright headers** in the new C# files.
 - **Status:**
   - Chunk 1a, skeleton — done. `Routing.Engine` (empty, references BHoM), `Routing.Helper` (placeholder `Main`) and `Routing.Tests`, which loads the BHoM assemblies and finds the contract files.
-  - To do, one reviewable chunk each: 1b request records and JSON, 1c response records, 2 RoutingGrid, 3 PenaltyModel, 4 ToBHoMGraph and TurnExpansion, 5 terminals and the no-route stop spur, 6 LegRouter, 7 CostMatrix and TourOrder, 8 occupancy rules, 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
+  - Chunk 1b, request records — done. `arc-request.json` and `contract/routing-request.example.json` round-trip through `RoutingRequest` unchanged; an unknown property or units other than metres give null.
+  - To do, one reviewable chunk each: 1c response records, 2 RoutingGrid, 3 PenaltyModel, 4 ToBHoMGraph and TurnExpansion, 5 terminals and the no-route stop spur, 6 LegRouter, 7 CostMatrix and TourOrder, 8 occupancy rules, 9 LoopRouter (stitching, fittings, penetrations), 10 Pipe/Duct output and the `arc-request.json` smoke test, 11 `Routing.Helper` `--file` and `--serve`, 12 switch `build:helper` and `HelperClient` over and delete `Spike.BHoM`. TreeRouter only on request.
 
 **Phase 3: Studio app.**
 - **Backend:**
