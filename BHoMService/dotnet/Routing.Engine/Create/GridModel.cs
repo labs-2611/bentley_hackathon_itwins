@@ -61,7 +61,7 @@ namespace BH.Engine.Routing
             for (int k = 0; k < grid.SpaceIndex.Length; k++)
             {
                 Point position = grid.Position(k);
-                int space = SpaceAt(request.Spaces, spaceOutlines, position);
+                int space = request.Spaces.SpaceIndex(position, spaceOutlines);
                 grid.SpaceIndex[k] = space;
                 grid.IsNode[k] = space >= 0
                     && request.Spaces[space].Tier != Tier.Prohibited
@@ -79,34 +79,6 @@ namespace BH.Engine.Routing
         {
             // The small allowance keeps a point that lands on the far edge despite rounding.
             return length < offset ? 0 : (int)Math.Floor((length - offset) / spacing + 1e-9) + 1;
-        }
-
-        /***************************************************/
-
-        private static int SpaceAt(List<RoutingSpace> spaces, List<Polyline> outlines, Point position)
-        {
-            List<Point> points = new List<Point> { position };
-
-            // Strictly inside one Space: that Space.
-            for (int s = 0; s < outlines.Count; s++)
-            {
-                if (outlines[s].IsContaining(points, false))
-                    return s;
-            }
-
-            // On a shared edge: prefer a routable Space, so the edge between a corridor and a prohibited room stays usable.
-            int onEdge = -1;
-            for (int s = 0; s < outlines.Count; s++)
-            {
-                if (!outlines[s].IsContaining(points, true))
-                    continue;
-                if (spaces[s].Tier != Tier.Prohibited)
-                    return s;
-                if (onEdge < 0)
-                    onEdge = s;
-            }
-
-            return onEdge;
         }
 
         /***************************************************/

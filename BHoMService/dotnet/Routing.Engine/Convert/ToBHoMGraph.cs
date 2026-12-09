@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using BH.oM.Analytical.Graph;
-using BH.oM.Base;
 using BH.oM.Base.Attributes;
 using BH.oM.Routing;
 using BH.Routing.Contract;
@@ -85,21 +84,6 @@ namespace BH.Engine.Routing
             }
 
             return result;
-        }
-
-        /***************************************************/
-        /**** Private Methods                           ****/
-        /***************************************************/
-
-        private static void AddRelation(this RoutingGraph graph, IBHoMObject source, IBHoMObject target, CostBreakdown cost)
-        {
-            graph.Graph.Relations.Add(new Relation
-            {
-                Source = source.BHoM_Guid,
-                Target = target.BHoM_Guid,
-                Weight = cost.Weight()
-            });
-            graph.Costs[(source.BHoM_Guid, target.BHoM_Guid)] = cost;
         }
 
         /***************************************************/
