@@ -1,16 +1,28 @@
-import { IpcHandler } from "@itwin/core-backend";
+import { IpcHandler, IpcHost } from "@itwin/core-backend";
 import { Logger } from "@itwin/core-bentley";
 import { StudioHost } from "@itwin/studio-apps-backend-api";
 import { LOG_CATEGORY } from "../common/Constants";
-import { type BriefcasePushResult, type BriefcaseReadResult, type BriefcaseWriteResult, type HelperSpikeResult, ROUTING_CHANNEL, type RoutingIpcInterface } from "../common/RoutingIpc";
+import {
+  type BriefcasePushResult, type BriefcaseReadResult, type BriefcaseWriteResult, type HelperSpikeResult, type RouteResult, type RouteSettings,
+  ROUTING_CHANNEL, ROUTING_PROGRESS_CHANNEL, type RoutingIpcInterface,
+} from "../common/RoutingIpc";
 import { pushPendingChanges, readBriefcase, writeTestBox } from "./briefcaseSpike";
 import { HelperClient } from "./helperClient";
+import { routeBriefcase } from "./routeRun";
 
 const helper = new HelperClient();
 
 class RoutingIpcHandler extends IpcHandler implements RoutingIpcInterface {
   public get channelName() {
     return StudioHost.appChannel(ROUTING_CHANNEL);
+  }
+
+  public async route(settings: RouteSettings): Promise<RouteResult> {
+    const progressChannel = StudioHost.appChannel(ROUTING_PROGRESS_CHANNEL);
+    const result = await routeBriefcase(activeBriefcase(), helper, settings, (progress) => IpcHost.send(progressChannel, progress));
+    const { status, totals } = result.response;
+    Logger.logInfo(LOG_CATEGORY, `route: ${status}, ${totals.length.toFixed(1)} m, read ${result.readMs} ms, routed ${result.routeMs} ms`);
+    return result;
   }
 
   public async runHelper(size: number): Promise<HelperSpikeResult> {

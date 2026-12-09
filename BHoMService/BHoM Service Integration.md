@@ -11,7 +11,7 @@ The aim is a working **hackathon demo**: one floor and one service run. The run 
 
 **Test case:** the live iModel **"Arc Drawing - BHoM routing"** in the iTwin "Test", which User A edits directly. It was created from `Arch/Arc Drawing.bim`, User A's "Fire protection routing sample" with 12 routing stops. Offline tests use a local snapshot of it (see "Test case" below). The `.bim` copy is no longer the test case.
 
-**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2 is done: `Routing.Helper` routes `test-data/arc-request.json` in loop mode, visiting all 12 stops and returning to the riser, and the app's `build:helper` and `HelperClient` now use it (see "Phases → Phase 2"). Phase 3, the Studio app, is under way: chunks 3.1 (no diagonal links or spurs) and 3.2 (progress and timeouts) are done. Its chunks, status and the decisions taken at the end of Phase 2 are under "Phases → Phase 3".
+**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2 is done: `Routing.Helper` routes `test-data/arc-request.json` in loop mode, visiting all 12 stops and returning to the riser, and the app's `build:helper` and `HelperClient` now use it (see "Phases → Phase 2"). Phase 3, the Studio app, is under way: chunks 3.1 (no diagonal links or spurs), 3.2 (progress and timeouts) and 3.3 (the backend `route`) are done. Its chunks, status and the decisions taken at the end of Phase 2 are under "Phases → Phase 3".
 
 Decisions so far:
 - BHoM runs in a **local .NET helper process** that **ships inside the Studio app**. BHoM comes from **NuGet**, not from `C:\ProgramData\BHoM`.
@@ -410,13 +410,15 @@ phase0-results.md    Phase 0 evidence: commands, output, timings
 contract/            routing-request.schema.json + routing-request.example.json, routing-response.schema.json + example
 studio-app/          scaffolded with: npx @itwin/studio-apps-cli@latest apps init --name=bhom-routing --template=viewer
                      (the CLI names the folder after --name; renamed to studio-app, app id stays bhom-routing)
-  backend/           index.ts (activateBackend, IpcHandler), helperClient.ts, routingConfig.ts, imodelReader.ts, routingRequest.ts, ductWriter.ts
+  backend/           index.ts (activateBackend, IpcHandler), helperClient.ts, routeRun.ts (one run: read, route, progress), routingConfig.ts,
+                     imodelReader.ts, routingRequest.ts, ductWriter.ts
                      briefcaseSpike.ts (Phase 0; replaced by imodelReader/ductWriter)
     tests/           jest: the published helper (helperClient.test.ts: ping, spawn recovery, arc-request.json → progress and a schema-valid response, timeouts, crash restart),
                      offline read and write on a .bim copy (spikes.test.ts),
                      contract schemas (contract.test.ts, contractSchemas.ts: ajv helper), routingConfig.test.ts,
                      imodelReader.test.ts, routingRequest.test.ts (on temp copies of the test iModels; testData.ts),
-                     arcRequest.test.ts (test-data/arc-request.json is valid and up to date)
+                     arcRequest.test.ts (test-data/arc-request.json is valid and up to date),
+                     routeRun.test.ts (settings on top of the defaults; a run on a temp copy with the published helper)
   frontend/          index.tsx, RoutingWidget.tsx (service, mode, penalties, run, results), decorators
                      RoutingSpikeWidget.tsx (Phase 0; replaced by RoutingWidget)
   common/            RoutingIpc.ts (IPC interface), RoutingContract.ts (contract TS types)
@@ -588,7 +590,7 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
   - **Commits.** The user makes every commit. Each chunk ends with a hand-off: files, verify commands, plan updates, a commit message file and the `git add` command.
 - **Helper protocol for progress.** While a `route` request runs, the helper writes `{"id", "progress": {"stage": "matrix" | "legs", "done", "total"}}` lines before the final `{"id", "ok", "response"}`. `Compute.Route` takes an optional progress callback. `HelperClient.request` takes an `onProgress` callback: lines with `progress` go to it, and the reply with `ok` resolves the request.
 - **Backend:**
-  - reader (done in Phase 1): call `buildRoutingRequest` on the active briefcase with the panel's settings. Real polygon extraction is a stretch goal.
+  - reader (done in Phase 1): `buildRoutingRequest` on the active briefcase, with the panel's settings on top — done in chunk 3.3. Real polygon extraction is a stretch goal.
   - `helperClient` (from Phase 0): restart-on-crash, progress lines and the timeouts above, on top of the spawn and id matching — done in chunk 3.2.
   - `ductWriter`:
     - per segment, a `Box` (rectangular) or `Cone` (round) from `@itwin/core-geometry`
@@ -597,7 +599,7 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
     - uses the Phase 0 write path: shared locks, then one `withEditTxn` per committed option
     - on "Arc Drawing - BHoM routing", deletes the two Phase 0 "Spike B test box" elements (`[2-4]`, `[2-5]`) the first time it writes
   - push: `pushPendingChanges` from Phase 0 (`BriefcaseDb.pushChanges` with Studio's sign-in)
-  - IPC: extend `common/RoutingIpc.ts` and the backend `IpcHandler` with `route(settings)`, and send progress from the backend to the frontend (`IpcHost.send` → `IpcApp.addListener` on an app channel). Remove the spike methods. Until then, the Phase 0 widget's "Run helper" button gets an error from the new helper, which needs a `request`.
+  - IPC: `route(settings)` on `common/RoutingIpc.ts` and the backend `IpcHandler`, with progress sent from the backend to the frontend (`IpcHost.send` → `IpcApp.addListener` on the app channel `routing-progress`) — done in chunk 3.3. The spike methods go in chunk 3.4. Until then, the Phase 0 widget's "Run helper" button gets an error from the new helper, which needs a `request`.
 - **Frontend widget** (`RoutingWidget.tsx` replaces Phase 0's `RoutingSpikeWidget.tsx`, registered the same way on the viewer frontstage):
   - pick the service type, algorithm, grid spacings (defaults: 2 m for the matrix, 1 m for the legs), penalties and duct size. Mode is loop only until TreeRouter is asked for.
   - Run, with the progress bar
@@ -631,6 +633,16 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
       - A 50 ms timeout rejects the request and replaces the helper.
       - `activateBackend` starts the warm-up.
     - The Phase 0 widget's "Run helper" button still gets an error until chunk 3.4 replaces it.
+  - Chunk 3.3, backend `route` — done.
+    - `RoutingIpc.route(settings)` reads the active briefcase and routes it, returning a `RouteResult`: the request, the helper's response, and the read and route times. Each progress line goes to the frontend as a `RoutingProgress` on `StudioHost.appChannel("routing-progress")` (`ROUTING_PROGRESS_CHANNEL`).
+    - `RouteSettings` are the panel's values: system, algorithm, grid, penalties (tier multipliers one by one) and section. Anything left out, or undefined, keeps its `routing.config.json` default. Mode is always loop.
+    - `backend/routeRun.ts` holds the logic, so the handler stays thin:
+      - `applySettings` puts the settings on top of the defaults.
+      - `readRequest` builds the request, with `source` set to the briefcase's name, key and changeset. Auto-route (3.9) can reuse it to compare requests.
+      - `routeBriefcase` runs one route at a time and refuses a second while one is running. It throws when the briefcase can't be read or the helper can't handle the request; a routing failure comes back as a response with status `failed`.
+    - Tested in jest:
+      - `applySettings` keeps the defaults and ignores undefined values.
+      - On a temp copy of the live snapshot with the published helper, a run with `elbow` 3 reads the same layout and markers as `test-data/arc-request.json` (with that elbow penalty), routes all 12 stops in 13 legs, and passes on 78 + 13 progress lines. A second run started during it is refused.
 - **Stretch: auto-route on model changes.** A user changes the room layout or the room classification in the iModel, and the app reroutes by itself.
   - An "Auto-route" toggle in the widget, off by default.
   - The backend listens for changes to the active briefcase: local transactions (`TxnManager` events such as `onCommitted` and `onChangesApplied`) and pulled changesets. Confirm the exact events in `@itwin/core-backend` 5.15 at the start of the chunk.
