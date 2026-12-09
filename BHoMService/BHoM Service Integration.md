@@ -11,7 +11,7 @@ The aim is a working **hackathon demo**: one floor and one service run. The run 
 
 **Test case:** `bentley_hackathon_itwins/Arch/Arc Drawing.bim`, User A's sample "Fire protection routing sample", which now includes 12 routing stops. See "Test case" below.
 
-**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is in progress: the request and response contract and `routing.config.json` are done (see "Data contract" and "Routing configuration").
+**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is in progress: the request and response contract and `routing.config.json` are done (see "Data contract" and "Routing configuration"), and the reader reads Spaces, Walls, Beams and Columns.
 
 Decisions so far:
 - BHoM runs in a **local .NET helper process** that **ships inside the Studio app**. BHoM comes from **NuGet**, not from `C:\ProgramData\BHoM`.
@@ -163,8 +163,10 @@ A local snapshot iModel (about 2 MB). Inspected read-only from copies, with SQLi
 | Storeys | `BuildingSpatial:RegularStory` | 2 | `code` L1/L2, `elevation`, `height` | |
 
 **Reading rules:**
-- All placements have Yaw 0 and bounding boxes in world coordinates, so the **bounding box is the exact footprint**. Polygon extraction isn't needed for this file.
-- **Wall and beam centrelines** come from the bounding box's long axis.
+- All placements have origin 0,0,0, Yaw 0 and bounding boxes in world coordinates, so the **bounding box is the exact footprint**. Polygon extraction isn't needed for this file.
+  - `imodelReader` still applies each element's Placement (origin, yaw, pitch, roll) to its local bounding box, so turned box-shaped elements read correctly too. A tilted element gets a `notLevel` warning, and one with no geometry is skipped with a `noGeometry` warning.
+- **Wall and beam centrelines** come from the bounding box's long axis. The width is the `arc` value (`thickness` or `width`), or the box's short side when that's missing.
+- Read from the copy: the 25 Space footprints tile the 60 × 38 m floor exactly (16 preferred, 5 high, 2 low, 2 prohibited). 10 Spaces carry `arc.spaceId`: the 8 rooms and the 2 cross corridors.
 - **The origin marker is the Valve + PipingPort pair.** The Valve (`routingOrigin`) identifies the equipment and the system. Its child PipingPort (`routingOutlet`) is the exact connection point, and is the BIS `DistributionPort` concept. Take the position from the port's Placement origin. If there's no port, fall back to the Valve's `outlet` property, then to its bounding-box centre. Never use the Valve's Placement origin, which is 0,0,0.
 - **Stop markers follow the same pattern.** The Valve has `routingStop` and its child PipingPort has `routingStopInlet`. Take the position from the port's Placement origin, then the Valve's `inlet`, then its bounding-box centre. Find the Space by point-in-footprint; `spaceId` is only a cross-check, because only some Spaces (rooms and the two cross corridors) carry `arc.spaceId`.
 - **Select markers by `arcRole`, never by class alone.** 13 Valves now share the class. ECSQL: `json_extract(JsonProperties, '$.arc.arcRole') = 'routingStop'`.
@@ -342,7 +344,8 @@ studio-app/          scaffolded with: npx @itwin/studio-apps-cli@latest apps ini
   backend/           index.ts (activateBackend, IpcHandler), helperClient.ts, routingConfig.ts, imodelReader.ts, ductWriter.ts
                      briefcaseSpike.ts (Phase 0; replaced by imodelReader/ductWriter)
     tests/           jest: offline tests on a .bim copy and the published helper (spikes.test.ts),
-                     contract schemas (contract.test.ts, contractSchemas.ts: ajv helper), routingConfig.test.ts
+                     contract schemas (contract.test.ts, contractSchemas.ts: ajv helper), routingConfig.test.ts,
+                     imodelReader.test.ts (reader on a temp copy of Arc Drawing)
   frontend/          index.tsx, RoutingWidget.tsx (service, mode, penalties, run, results), decorators
                      RoutingSpikeWidget.tsx (Phase 0; replaced by RoutingWidget)
   common/            RoutingIpc.ts (IPC interface), RoutingContract.ts (contract TS types)
@@ -424,6 +427,8 @@ test-data/           local copies of Arc Drawing.bim (git-ignored), arc-request.
 - **`routing.config.json` — done.** Pre-filled with the test case's mapping: classes, `arc.*` JSON paths, tier rules, the origin, outlet, stop and inlet rules, systems and defaults. It has a checked, typed loader. See "Routing configuration".
 - **Use `Arch/Arc Drawing.bim` as the test case** instead of building a seed floor plan. Its 12 stops cover every tier, including two `no-route` stops, so **no test stops need adding**. Add a stop to a copy only if a test needs `sequence`.
 - `backend/imodelReader.ts` grows out of Phase 0's `briefcaseSpike.ts` read code (ECSQL, selection by `arcRole`). It's tested with jest on a local copy in `test-data/`, the same way as `backend/tests/spikes.test.ts`.
+  - **Spaces, Walls, Beams and Columns — done** (`readBuildingElements`): footprints, centrelines, tiers and the floor extent, driven by `routing.config.json`. See "Reading rules".
+  - Markers (origin, outlet, stops, inlets) and assembling the `RoutingRequest` are next.
 - `tools/dump-request` uses that reader to produce `test-data/arc-request.json`. The helper can then be developed and tested without Studio.
 
 **Phase 2: routing helper (C#).**
