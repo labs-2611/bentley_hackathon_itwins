@@ -1,0 +1,10 @@
+<Project>
+  <!-- Central package management. BHoM v10 is prerelease only: pin exactly and lock. Move to 10.0.0 once released. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="BHoM" Version="[10.0.0-alpha.5.0]" />
+    <PackageVersion Include="BHoM.Engine" Version="[10.0.0-alpha.5.0]" />
+  </ItemGroup>
+</Project>

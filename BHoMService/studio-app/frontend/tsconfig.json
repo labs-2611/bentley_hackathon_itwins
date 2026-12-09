@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "noUnusedParameters": false,
+    "strict": true,
+    "types": [
+      "@itwin/studio-apps-cli",
+      "jest",
+      "@testing-library/jest-dom"
+    ],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react",
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "allowJs": true
+  },
+  "include": [
+    "./**/*.ts",
+    "./**/*.tsx"
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "json.schemas": [
+    {
+      "fileMatch": [
+        "/package.json"
+      ],
+      "url": "./node_modules/@itwin/studio-apps-cli/schemas/app-manifest-schema.json"
+    },
+    {
+      "fileMatch": [
+        "*.config.json",
+        "!studio.config.json"
+      ],
+      "url": "./node_modules/@itwin/studio-apps-cli/schemas/app-config-schema.json"
+    },
+    {
+      "fileMatch": [
+        "studio.config.json"
+      ],
+      "url": "./node_modules/@itwin/studio-apps-cli/schemas/studio-config-schema.json"
+    }
+  ]
+}

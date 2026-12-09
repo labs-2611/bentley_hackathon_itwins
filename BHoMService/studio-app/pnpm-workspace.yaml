@@ -1,0 +1,20 @@
+minimumReleaseAge: 10080
+minimumReleaseAgeExclude:
+  - '@itwin/*'
+  - '@bentley/*'
+  - '@stratakit/*'
+  - form-data
+  - i18next-http-backend@4.0.5
+allowBuilds:
+  '@bentley/imodeljs-native': true
+  '@bentley/licensing-native': true
+  '@itwin/oidc-signin-tool': true
+  esbuild: true
+  '@itwin/certa': false
+  '@parcel/watcher': false
+  unrs-resolver: false
+packageExtensions:
+  esbuild-sass-plugin:
+    peerDependenciesMeta:
+      sass-embedded:
+        optional: true
