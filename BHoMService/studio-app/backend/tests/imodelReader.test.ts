@@ -5,8 +5,21 @@ import { IModelHost, StandaloneDb } from "@itwin/core-backend";
 import type { Point3, Polygon } from "../../common/RoutingContract";
 import { type BuildingLayout, centrelineOf, type ElementRow, footprintOf, placementOf, readBuildingElements } from "../imodelReader";
 
-// Offline reader tests on a temp copy of Arc Drawing (Arch/Arc Drawing.bim stays untouched). Skipped when there is no copy.
-const sourceBim = path.resolve(__dirname, "../../../test-data/Arc Drawing - copy.bim");
+// Offline reader tests on temp copies of test-data files; each block is skipped when its file is missing.
+// liveBim: snapshot of the live iModel "Arc Drawing - BHoM routing" (tools/snapshot-briefcase); expectations are for changeset 7.
+// oldBim: copy of the original Arch/Arc Drawing.bim, which predates User A's ArcRouting schema.
+const liveBim = path.resolve(__dirname, "../../../test-data/Arc Drawing - live.bim");
+const oldBim = path.resolve(__dirname, "../../../test-data/Arc Drawing - copy.bim");
+// Its own IModelHost cache: jest runs test files in parallel, and two hosts sharing a cache folder lock each other out.
+const cacheDir = path.join(os.tmpdir(), "bhom-routing-cache-reader");
+
+/** Copies a test-data file to a temp standalone file, so the source is never opened or changed. */
+function openTempCopy(source: string): { db: StandaloneDb; file: string } {
+  const file = path.join(os.tmpdir(), `arc-reader-${Date.now()}-${path.basename(source).replace(/\W+/g, "-")}`);
+  fs.copyFileSync(source, file);
+  StandaloneDb.convertToStandalone(file);
+  return { db: StandaloneDb.openFile(file), file };
+}
 
 /** Signed area in plan: positive for counter-clockwise. */
 const signedArea = (polygon: Polygon) =>
@@ -46,17 +59,19 @@ describe("imodelReader geometry", () => {
   });
 });
 
-(fs.existsSync(sourceBim) ? describe : describe.skip)("imodelReader on Arc Drawing", () => {
+const tierCounts = (layout: BuildingLayout) => {
+  const count = (tier: string) => layout.spaces.filter((s) => s.tier === tier).length;
+  return { preferred: count("preferred"), high: count("high"), low: count("low"), prohibited: count("prohibited") };
+};
+
+(fs.existsSync(liveBim) ? describe : describe.skip)("imodelReader on the live Arc Drawing snapshot (changeset 7)", () => {
   let db: StandaloneDb;
   let file: string;
   let layout: BuildingLayout;
 
   beforeAll(async () => {
-    await IModelHost.startup({ cacheDir: path.join(os.tmpdir(), "bhom-routing-cache") });
-    file = path.join(os.tmpdir(), `arc-reader-${Date.now()}.bim`);
-    fs.copyFileSync(sourceBim, file);
-    StandaloneDb.convertToStandalone(file);
-    db = StandaloneDb.openFile(file);
+    await IModelHost.startup({ cacheDir });
+    ({ db, file } = openTempCopy(liveBim));
     layout = await readBuildingElements(db);
   });
 
@@ -71,11 +86,10 @@ describe("imodelReader geometry", () => {
     expect(layout.warnings).toEqual([]);
   });
 
-  it("maps every Space to a tier: 16 preferred, 5 high, 2 low, 2 prohibited", () => {
-    const count = (tier: string) => layout.spaces.filter((s) => s.tier === tier).length;
-    expect({ preferred: count("preferred"), high: count("high"), low: count("low"), prohibited: count("prohibited") })
-      .toEqual({ preferred: 16, high: 5, low: 2, prohibited: 2 });
-    expect(layout.spaces.filter((s) => s.tier === "prohibited").map((s) => s.name).sort()).toEqual(["Clean lab", "Secure archive"]);
+  it("takes tiers from the ArcRouting aspect: 16 preferred, 4 high, 2 low, 3 prohibited", () => {
+    expect(tierCounts(layout)).toEqual({ preferred: 16, high: 4, low: 2, prohibited: 3 });
+    // Open office became no-route in User A's "Arc manual edit".
+    expect(layout.spaces.filter((s) => s.tier === "prohibited").map((s) => s.name).sort()).toEqual(["Clean lab", "Open office", "Secure archive"]);
     expect(layout.spaces.find((s) => s.name === "Plant / riser")?.tier).toBe("high");
     expect(layout.spaces.find((s) => s.name === "Meeting suite")?.tier).toBe("low");
   });
@@ -120,5 +134,28 @@ describe("imodelReader geometry", () => {
     for (const column of layout.columns)
       expect(signedArea(column.footprint)).toBeCloseTo(0.35 * 0.35, 9);
     expect(new Set(layout.columns.map((c) => c.label)).size).toBe(44);
+  });
+});
+
+(fs.existsSync(oldBim) ? describe : describe.skip)("imodelReader on an iModel without the ArcRouting schema", () => {
+  let db: StandaloneDb;
+  let file: string;
+  let layout: BuildingLayout;
+
+  beforeAll(async () => {
+    await IModelHost.startup({ cacheDir });
+    ({ db, file } = openTempCopy(oldBim));
+    layout = await readBuildingElements(db);
+  });
+
+  afterAll(async () => {
+    db?.close();
+    await IModelHost.shutdown();
+    fs.rmSync(file, { force: true });
+  });
+
+  it("falls back to JsonProperties for routeClassification, with one warning", () => {
+    expect(layout.warnings).toEqual([expect.objectContaining({ code: "aspectClassMissing" })]);
+    expect(tierCounts(layout)).toEqual({ preferred: 16, high: 5, low: 2, prohibited: 2 });
   });
 });

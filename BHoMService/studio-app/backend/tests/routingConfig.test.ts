@@ -1,7 +1,7 @@
 import * as path from "path";
 import type { RoutingRequest } from "../../common/RoutingContract";
 import rawConfig from "../../routing.config.json";
-import { jsonPathValue, loadRoutingConfig, spaceTier, systemSettings } from "../routingConfig";
+import { jsonPathValue, loadRoutingConfig, spaceAspects, spaceFieldValues, spaceTier, systemSettings } from "../routingConfig";
 import { compileSchema, contractDir, describeErrors, readJson } from "./contractSchemas";
 
 describe("routing.config.json", () => {
@@ -25,6 +25,14 @@ describe("routing.config.json", () => {
     expect(() => systemSettings(config, "chilled-water")).toThrow("known systems: fire-protection");
   });
 
+  it("reads routeClassification from the ArcRouting.SpaceRouting aspect and spaceUse from JsonProperties", () => {
+    expect(config.spaces.fields).toEqual({
+      routeClassification: { aspect: "ArcRouting.SpaceRouting", property: "routeClassification", fallbackPath: "$.arc.routeClassification" },
+      spaceUse: { path: "$.arc.spaceUse" },
+    });
+    expect([...spaceAspects(config)]).toEqual([["ArcRouting.SpaceRouting", ["routeClassification"]]]);
+  });
+
   it.each([
     ["corridor", "route", "preferred"],
     ["room", "route", "high"],
@@ -32,12 +40,38 @@ describe("routing.config.json", () => {
     ["corridor", "conditional", "low"],
     ["room", "no-route", "prohibited"],
   ])("maps spaceUse %s + routeClassification %s to %s", (spaceUse, routeClassification, tier) => {
-    expect(spaceTier(config, { arc: { spaceUse, routeClassification } })).toEqual({ tier, matched: true });
+    expect(spaceTier(config, { spaceUse, routeClassification })).toEqual({ tier, matched: true });
   });
 
-  it("falls back to defaultTier, and says so, when no rule matches", () => {
-    expect(spaceTier(config, { arc: { spaceUse: "room" } })).toEqual({ tier: "high", matched: false });
-    expect(spaceTier(config, undefined)).toEqual({ tier: "high", matched: false });
+  it.each([
+    ["an empty classification", { spaceUse: "room" }],
+    ["the code unclassified", { spaceUse: "corridor", routeClassification: "unclassified" }],
+    ["no data at all", {}],
+  ])("treats %s as Unclassified: low, and says so", (_name, values) => {
+    expect(spaceTier(config, values)).toEqual({ tier: "low", matched: false });
+  });
+
+  describe("resolving Space fields", () => {
+    const json = { arc: { spaceUse: "room", routeClassification: "route" } };
+    const aspect = (routeClassification?: string) =>
+      ({ "ArcRouting.SpaceRouting": routeClassification === undefined ? {} : { routeClassification } });
+
+    it("prefers the aspect over JsonProperties", () => {
+      expect(spaceFieldValues(config, json, aspect("no-route")))
+        .toEqual({ values: { routeClassification: "no-route", spaceUse: "room" }, fromFallback: [] });
+    });
+
+    it("keeps an empty aspect property empty (User A set Unclassified), without falling back", () => {
+      const { values, fromFallback } = spaceFieldValues(config, json, aspect());
+      expect(values.routeClassification).toBeUndefined();
+      expect(fromFallback).toEqual([]);
+      expect(spaceTier(config, values).tier).toBe("low");
+    });
+
+    it("falls back to JsonProperties only when the Space has no aspect, and reports it", () => {
+      expect(spaceFieldValues(config, json, {}))
+        .toEqual({ values: { routeClassification: "route", spaceUse: "room" }, fromFallback: ["routeClassification"] });
+    });
   });
 
   it("reads JSON paths, and gives undefined for a missing step", () => {
@@ -64,7 +98,12 @@ describe("routing.config.json", () => {
     ["a class that is not Schema.Class", (c) => { c.walls.class = "ArchitecturalPhysical.Wall WHERE 1=1"; }, "$.walls.class"],
     ["a role with a quote", (c) => { c.markers.stop.role = "routingStop' OR '1'='1"; }, "$.markers.stop.role"],
     ["a path without $.", (c) => { c.markers.rolePath = "arc.arcRole"; }, "$.markers.rolePath"],
-    ["a bad path in a tier rule", (c) => { c.spaces.tierRules[0].when = { "$.arc['x']": "no-route" }; }, "$.spaces.tierRules[0].when"],
+    ["a tier rule on an undefined field", (c) => { c.spaces.tierRules[0].when = { "$.arc.routeClassification": "no-route" }; }, "$.spaces.tierRules[0].when"],
+    ["an aspect that is not Schema.Class", (c) => { c.spaces.fields.routeClassification.aspect = "SpaceRouting"; }, "$.spaces.fields.routeClassification.aspect"],
+    ["an aspect property with a quote", (c) => { c.spaces.fields.routeClassification.property = "x' OR '1'='1"; }, "$.spaces.fields.routeClassification.property"],
+    ["a field with neither path nor aspect", (c) => { c.spaces.fields.spaceUse = { source: "json" }; }, "$.spaces.fields.spaceUse"],
+    ["a field path without $.", (c) => { c.spaces.fields.spaceUse.path = "arc.spaceUse"; }, "$.spaces.fields.spaceUse.path"],
+    ["an unknown unclassified tier", (c) => { c.spaces.unclassifiedTier = "avoid"; }, "$.spaces.unclassifiedTier"],
     ["an unknown tier", (c) => { c.spaces.tierRules[1].tier = "avoid"; }, "$.spaces.tierRules[1].tier"],
     ["a non-SI unit", (c) => { c.units = "mm"; }, "$.units"],
     ["a tier multiplier below 1", (c) => { c.defaults.penalties.tierMultipliers.high = 0.8; }, "$.defaults.penalties.tierMultipliers.high"],

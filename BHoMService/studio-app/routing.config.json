@@ -5,13 +5,17 @@
     "class": "BuildingSpatial.Space",
     "namePath": "$.arc.name",
     "spaceKeyPath": "$.arc.spaceId",
+    "fields": {
+      "routeClassification": { "aspect": "ArcRouting.SpaceRouting", "property": "routeClassification", "fallbackPath": "$.arc.routeClassification" },
+      "spaceUse": { "path": "$.arc.spaceUse" }
+    },
     "tierRules": [
-      { "when": { "$.arc.routeClassification": "no-route" }, "tier": "prohibited" },
-      { "when": { "$.arc.routeClassification": "conditional" }, "tier": "low" },
-      { "when": { "$.arc.spaceUse": "corridor", "$.arc.routeClassification": "route" }, "tier": "preferred" },
-      { "when": { "$.arc.routeClassification": "route" }, "tier": "high" }
+      { "when": { "routeClassification": "no-route" }, "tier": "prohibited" },
+      { "when": { "routeClassification": "conditional" }, "tier": "low" },
+      { "when": { "routeClassification": "route", "spaceUse": "corridor" }, "tier": "preferred" },
+      { "when": { "routeClassification": "route" }, "tier": "high" }
     ],
-    "defaultTier": "high"
+    "unclassifiedTier": "low"
   },
   "walls": { "class": "ArchitecturalPhysical.Wall", "widthPath": "$.arc.thickness" },
   "beams": { "class": "StructuralPhysical.Beam", "widthPath": "$.arc.width" },

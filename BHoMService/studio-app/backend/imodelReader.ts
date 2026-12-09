@@ -2,7 +2,7 @@ import type { IModelDb } from "@itwin/core-backend";
 import { Placement3d, QueryRowFormat } from "@itwin/core-common";
 import { Point3d, Range3d, YawPitchRollAngles } from "@itwin/core-geometry";
 import type { Point2, Point3, Polygon, RoutingColumn, RoutingLinearElement, RoutingSpace, RoutingWarning } from "../common/RoutingContract";
-import { jsonPathValue, loadRoutingConfig, type RoutingConfig, spaceTier } from "./routingConfig";
+import { jsonPathValue, loadRoutingConfig, type RoutingConfig, spaceAspects, spaceFieldValues, spaceTier } from "./routingConfig";
 
 // Reads the routing inputs from an iModel, driven by routing.config.json. SI units: metres, world coordinates.
 // Geometry comes from each element's Placement (origin, yaw/pitch/roll, local bounding box), so footprints and
@@ -100,6 +100,35 @@ function zRange(placement: Placement3d): { zMin: number; zMax: number } {
   return { zMin: round(range.low.z), zMax: round(range.high.z) };
 }
 
+/** Property values of the aspects the config reads, per owning element: element id -> aspect class -> property -> value.
+ * missing lists the aspect classes the iModel doesn't define at all (e.g. an iModel without User A's ArcRouting schema). */
+export async function readSpaceAspects(db: IModelDb, config: RoutingConfig): Promise<{ byElement: Map<string, Record<string, Record<string, unknown>>>; missing: string[] }> {
+  const byElement = new Map<string, Record<string, Record<string, unknown>>>();
+  const missing: string[] = [];
+  const run = async (ecsql: string) => {
+    const rows: Record<string, unknown>[] = [];
+    for await (const row of db.createQueryReader(ecsql, undefined, { rowFormat: QueryRowFormat.UseECSqlPropertyNames }))
+      rows.push(row.toRow());
+    return rows;
+  };
+  // Class and property names were checked by loadRoutingConfig, so they are safe in ECSQL.
+  for (const [aspect, properties] of spaceAspects(config)) {
+    const [schemaName, className] = aspect.split(".");
+    const defined = await run(`SELECT 1 x FROM meta.ECClassDef c JOIN meta.ECSchemaDef s ON c.Schema.Id = s.ECInstanceId WHERE s.Name = '${schemaName}' AND c.Name = '${className}'`);
+    if (defined.length === 0) {
+      missing.push(aspect);
+      continue;
+    }
+    for (const row of await run(`SELECT Element.Id elementId, ${properties.join(", ")} FROM ${aspect}`)) {
+      const { elementId, ...values } = row;
+      const owner = byElement.get(String(elementId)) ?? {};
+      owner[aspect] = values;
+      byElement.set(String(elementId), owner);
+    }
+  }
+  return { byElement, missing };
+}
+
 /** Reads Spaces, Walls, Beams and Columns. Elements without geometry are skipped with a warning. */
 export async function readBuildingElements(db: IModelDb, config: RoutingConfig = loadRoutingConfig()): Promise<BuildingLayout> {
   const warnings: RoutingWarning[] = [];
@@ -126,11 +155,23 @@ export async function readBuildingElements(db: IModelDb, config: RoutingConfig =
     return typeof value === "number" && value > 0 ? value : undefined;
   };
 
+  const aspects = await readSpaceAspects(db, config);
+  for (const aspect of aspects.missing)
+    warnings.push({ code: "aspectClassMissing", message: `The iModel has no ${aspect}; Space fields that read it fall back to JsonProperties.` });
+
   const spaces = (await placed(config.spaces.class)).map(({ row, placement }): RoutingSpace => {
-    const { tier, matched } = spaceTier(config, row.json);
     const name = text(row.json, config.spaces.namePath) ?? row.label ?? row.code ?? row.id;
+    const { values, fromFallback } = spaceFieldValues(config, row.json, aspects.byElement.get(row.id) ?? {});
+    // Only worth a warning per Space when other Spaces do have the aspect.
+    const fallbackFromPresentAspect = fromFallback.filter((field) => {
+      const source = config.spaces.fields[field];
+      return "aspect" in source && !aspects.missing.includes(source.aspect);
+    });
+    if (fallbackFromPresentAspect.length > 0)
+      warnings.push({ code: "spaceFieldFallback", message: `Space '${name}' has no aspect for ${fallbackFromPresentAspect.join(", ")}; read from JsonProperties instead.`, elementId: row.id });
+    const { tier, matched } = spaceTier(config, values);
     if (!matched)
-      warnings.push({ code: "spaceTierDefault", message: `Space '${name}' matches no tier rule; using '${tier}'.`, elementId: row.id });
+      warnings.push({ code: "spaceUnclassified", message: `Space '${name}' is unclassified (${JSON.stringify(values)}); using '${tier}'.`, elementId: row.id });
     const spaceKey = text(row.json, config.spaces.spaceKeyPath);
     return { id: row.id, name, ...(spaceKey ? { spaceKey } : {}), tier, footprint: footprintOf(placement), ...zRange(placement) };
   });

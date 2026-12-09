@@ -181,7 +181,11 @@ The iModel `0bbafb07-5647-40e1-8cbb-bf393844055b` in the iTwin "Test". It was cr
 - All placements have origin 0,0,0, Yaw 0 and bounding boxes in world coordinates, so the **bounding box is the exact footprint**. Polygon extraction isn't needed for this file.
   - `imodelReader` still applies each element's Placement (origin, yaw, pitch, roll) to its local bounding box, so turned box-shaped elements read correctly too. A tilted element gets a `notLevel` warning, and one with no geometry is skipped with a `noGeometry` warning.
 - **Wall and beam centrelines** come from the bounding box's long axis. The width is the `arc` value (`thickness` or `width`), or the box's short side when that's missing.
-- Read from the copy: the 25 Space footprints tile the 60 × 38 m floor exactly (16 preferred, 5 high, 2 low, 2 prohibited). 10 Spaces carry `arc.spaceId`: the 8 rooms and the 2 cross corridors.
+- Read from the live snapshot (changeset 7): the 25 Space footprints tile the 60 × 38 m floor exactly (16 preferred, 4 high, 2 low, 3 prohibited). 10 Spaces carry `arc.spaceId`: the 8 rooms and the 2 cross corridors.
+- **Space tiers come from the `ArcRouting.SpaceRouting` aspect**, which is User A's source of truth. `spaceUse` still comes from `JsonProperties.arc`.
+  - A Space that has the aspect uses it, even when the property is empty.
+  - Only a Space with no aspect falls back to `arc.routeClassification` (warning `spaceFieldFallback`).
+  - An iModel without the `ArcRouting` schema gives one `aspectClassMissing` warning and uses the JSON values. The old `.bim` copy is tested this way (16 / 5 / 2 / 2).
 - **The origin marker is the Valve + PipingPort pair.** The Valve (`routingOrigin`) identifies the equipment and the system. Its child PipingPort (`routingOutlet`) is the exact connection point, and is the BIS `DistributionPort` concept. Take the position from the port's Placement origin. If there's no port, fall back to the Valve's `outlet` property, then to its bounding-box centre. Never use the Valve's Placement origin, which is 0,0,0.
 - **Stop markers follow the same pattern.** The Valve has `routingStop` and its child PipingPort has `routingStopInlet`. Take the position from the port's Placement origin, then the Valve's `inlet`, then its bounding-box centre. Find the Space by point-in-footprint; `spaceId` is only a cross-check, because only some Spaces (rooms and the two cross corridors) carry `arc.spaceId`.
 - **Select markers by `arcRole`, never by class alone.** 13 Valves now share the class. ECSQL: `json_extract(JsonProperties, '$.arc.arcRole') = 'routingStop'`.
@@ -194,8 +198,9 @@ The iModel `0bbafb07-5647-40e1-8cbb-bf393844055b` in the iTwin "Test". It was cr
 | `room` + `route` | High | Plant / riser, Workplace, Support, Served zone |
 | `conditional` | Low | Meeting suite, Meeting rooms |
 | `no-route` | Prohibited | Clean lab, Secure archive, Open office (since changeset 7) |
+| Unclassified: empty, no aspect, or any other value | Low (`unclassifiedTier`) | none at changeset 7 |
 
-These rules are the `spaces.tierRules` in `routing.config.json`, tried in order. A Space that matches none gets `defaultTier` (`high`), and the reader adds a warning.
+These rules are the `spaces.tierRules` in `routing.config.json`, tried in order, over the named `spaces.fields`. They match the enumeration's stored codes, not its labels ("Route allowed" is `route`). A Space that matches none is **Unclassified**: it gets `unclassifiedTier` (`low`, User B's decision), and the reader adds a `spaceUnclassified` warning.
 
 **What the sample tells us:**
 - **12 stop markers exist**, so no extra test stops are needed:
@@ -336,14 +341,15 @@ This maps User A's conventions onto the contract, so a change on their side is a
 
 | Section | Content for the test case |
 |---|---|
-| `spaces` | `BuildingSpatial.Space`; name from `$.arc.name`, `spaceKey` from `$.arc.spaceId`; `tierRules` (see "Mapping to routing tiers"); `defaultTier` `high` |
+| `spaces` | `BuildingSpatial.Space`; name from `$.arc.name`, `spaceKey` from `$.arc.spaceId`. `fields`: `routeClassification` from the aspect `ArcRouting.SpaceRouting` (fallback `$.arc.routeClassification`), `spaceUse` from `$.arc.spaceUse`. `tierRules` over those fields (see "Mapping to routing tiers"); `unclassifiedTier` `low` |
 | `walls`, `beams`, `columns` | `ArchitecturalPhysical.Wall` (width `$.arc.thickness`), `StructuralPhysical.Beam` (`$.arc.width`), `StructuralPhysical.Column` (label `$.arc.gridRef`). Geometry comes from the bounding boxes |
 | `markers` | selected by `rolePath` `$.arc.arcRole`, system from `$.arc.system`. `origin`: Valve `routingOrigin`, port PipingPort `routingOutlet`, fallback `$.arc.outlet`. `stop`: Valve `routingStop`, port `routingStopInlet`, fallback `$.arc.inlet`, `stopIdPath` `$.arc.routingStopId`, `spaceKeyPath` `$.arc.spaceId`, `sequencePath` `$.arc.sequence`. `return`: Valve `routingReturn`, fallback `$.arc.inlet`, with no port role yet because the test file has no return marker |
 | `systems` | per system: `outputKind` and `section`. `fire-protection`: pipe, round 0.1 m. `hvac-supply` and `hvac-return`: duct, 0.4 × 0.3 m |
 | `defaults` | system `fire-protection`, mode `loop`, algorithm `astar`; grid: routing height 3.15 m, matrix 2 m, legs 1 m, half-spacing offset, column clearance 0.15 m; penalties: tiers 1 / 1.5 / 4, wall 5 m, beam 3 m, elbow 2 m, crossover 4 m (two elbows), adjacency × 1.5 |
 
 The penalty defaults are starting points, and every one is a panel input. The loader:
-- accepts only `Schema.Class` names, plain role values and `$.a.b` paths, because they are placed in ECSQL
+- accepts only `Schema.Class` class and aspect names, plain property names, plain role values and `$.a.b` paths, because they are placed in ECSQL
+- checks that each field has a path or an aspect and property, and that tier rules name only defined fields
 - checks tier names, units, spacings > 0 and multipliers ≥ 1, and that the default system has settings
 - reports every problem in one error
 
@@ -445,7 +451,7 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
 - **Use the live iModel "Arc Drawing - BHoM routing" as the test case**, through its local snapshot `test-data/Arc Drawing - live.bim`, instead of building a seed floor plan. Its 12 stops cover every tier, including three `no-route` stops (changeset 7), so **no test stops need adding**. Add a stop to a copy only if a test needs `sequence`.
 - **Live test data — done.** `tools/snapshot-briefcase` makes the snapshot from Curtis's local briefcase (see "Test case").
 - `backend/imodelReader.ts` grows out of Phase 0's `briefcaseSpike.ts` read code (ECSQL, selection by `arcRole`). It's tested with jest on a local copy in `test-data/`, the same way as `backend/tests/spikes.test.ts`.
-  - **Spaces, Walls, Beams and Columns — done** (`readBuildingElements`): footprints, centrelines, tiers and the floor extent, driven by `routing.config.json`. See "Reading rules".
+  - **Spaces, Walls, Beams and Columns — done** (`readBuildingElements`): footprints, centrelines, tiers (from the `ArcRouting` aspect) and the floor extent, driven by `routing.config.json`. It's tested on the live snapshot, with a JSON-fallback test on the old copy. See "Reading rules".
   - Markers (origin, outlet, stops, inlets) and assembling the `RoutingRequest` are next.
 - `tools/dump-request` uses that reader to produce `test-data/arc-request.json`. The helper can then be developed and tested without Studio.
 
