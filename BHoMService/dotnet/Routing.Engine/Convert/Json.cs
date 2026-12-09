@@ -27,6 +27,20 @@ namespace BH.Engine.Routing
 
         /***************************************************/
 
+        [Description("Reads a RoutingResponse from contract JSON. Unknown properties, a schemaVersion other than 1.0 and units other than metres are rejected.")]
+        [Input("json", "RoutingResponse JSON, as contract/routing-response.schema.json describes.")]
+        [Output("response", "The response, or null when the JSON is not a valid response. The reason is recorded as an error.")]
+        public static RoutingResponse ToRoutingResponse(string json)
+        {
+            RoutingResponse response = FromJson<RoutingResponse>(json);
+            if (response == null || !CheckHeader(response.SchemaVersion, response.Units))
+                return null;
+
+            return response;
+        }
+
+        /***************************************************/
+
         [Description("Writes a RoutingRequest as contract JSON: camelCase names, enum values as their schema strings, optional fields left out when null.")]
         [Input("request", "The request to write.")]
         [Output("json", "RoutingRequest JSON on one line.")]
@@ -36,6 +50,14 @@ namespace BH.Engine.Routing
         }
 
         /***************************************************/
+
+        [Description("Writes a RoutingResponse as contract JSON: camelCase names, enum values as their schema strings, optional fields left out when null.")]
+        [Input("response", "The response to write.")]
+        [Output("json", "RoutingResponse JSON on one line.")]
+        public static string ToJson(this RoutingResponse response)
+        {
+            return JsonSerializer.Serialize(response, m_Options);
+        }
 
         /***************************************************/
         /**** Private Methods                           ****/

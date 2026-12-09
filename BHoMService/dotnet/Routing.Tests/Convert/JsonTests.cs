@@ -27,6 +27,52 @@ namespace BH.Tests.Engine.Routing.Convert
         /***************************************************/
 
         [Test]
+        public void ToRoutingResponse_ContractExample_RoundTripsUnchanged()
+        {
+            string json = TestData.Read("contract/routing-response.example.json");
+
+            RoutingResponse response = BH.Engine.Routing.Convert.ToRoutingResponse(json);
+
+            Assert.That(response, Is.Not.Null);
+            AssertSameJson(json, response.ToJson());
+        }
+
+        /***************************************************/
+
+        [Test]
+        public void ToRoutingResponse_ContractExample_ReadsLegsAndCosts()
+        {
+            RoutingResponse response = BH.Engine.Routing.Convert.ToRoutingResponse(TestData.Read("contract/routing-response.example.json"));
+            RoutingLeg first = response.Legs[0];
+            CostBreakdown cost = first.Cost;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(response.Status, Is.EqualTo(RunStatus.Ok));
+                Assert.That(first.From.Kind, Is.EqualTo(TerminalKind.Origin));
+                Assert.That(first.From.StopId, Is.Null);
+                Assert.That(first.To.Kind, Is.EqualTo(TerminalKind.Stop));
+                Assert.That(first.To.StopId, Is.EqualTo("S1"));
+                Assert.That(response.Legs[^1].To.Kind, Is.EqualTo(TerminalKind.Return));
+                Assert.That(cost.Total, Is.EqualTo(cost.Length + cost.Room + cost.Elbow + cost.Wall + cost.Beam + cost.Reuse).Within(1e-9));
+                Assert.That(response.Segments.Select(s => s.Kind), Is.All.EqualTo(OutputKind.Pipe));
+            });
+        }
+
+        /***************************************************/
+
+        [Test]
+        public void ToRoutingResponse_UnknownProperty_ReturnsNull()
+        {
+            JsonObject json = JsonNode.Parse(TestData.Read("contract/routing-response.example.json")).AsObject();
+            json["totals"]["area"] = 1;
+
+            Assert.That(BH.Engine.Routing.Convert.ToRoutingResponse(json.ToJsonString()), Is.Null);
+        }
+
+        /***************************************************/
+
+        [Test]
         public void ToRoutingRequest_ArcRequest_ReadsTestCase()
         {
             RoutingRequest request = BH.Engine.Routing.Convert.ToRoutingRequest(TestData.Read("test-data/arc-request.json"));
