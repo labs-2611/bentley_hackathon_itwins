@@ -5,12 +5,23 @@ import { StudioHost } from "@itwin/studio-apps-backend-api";
 import type { RoutingRequest } from "../../common/RoutingContract";
 import type { RouteSettings, RoutingProgress } from "../../common/RoutingIpc";
 import { HelperClient } from "../helperClient";
-import { applySettings, routeBriefcase } from "../routeRun";
+import { applySettings, routeBriefcase, routeDefaults } from "../routeRun";
 import { readJson } from "./contractSchemas";
 import { cacheDirFor, liveBim, openTempCopy } from "./testData";
 
 const helperExe = path.resolve(__dirname, "../../assets/helper/win-x64/Routing.Helper.exe");
 const arcRequest = readJson(path.resolve(__dirname, "../../../test-data/arc-request.json")) as RoutingRequest;
+
+describe("routeDefaults", () => {
+  it("gives the panel the config defaults the test request was read with, and every configured system", () => {
+    const defaults = routeDefaults();
+
+    expect({ ...arcRequest.grid, ...defaults.grid }).toEqual(arcRequest.grid);
+    expect(defaults).toMatchObject({ system: "fire-protection", algorithm: "astar", penalties: arcRequest.penalties });
+    expect(Object.keys(defaults.systems)).toEqual(["fire-protection", "hvac-supply", "hvac-return"]);
+    expect(defaults.systems["fire-protection"]).toEqual({ outputKind: "pipe", section: arcRequest.section });
+  });
+});
 
 describe("applySettings", () => {
   it("puts the panel's values on top of the config defaults and ignores undefined ones", () => {

@@ -11,7 +11,7 @@ The aim is a working **hackathon demo**: one floor and one service run. The run 
 
 **Test case:** the live iModel **"Arc Drawing - BHoM routing"** in the iTwin "Test", which User A edits directly. It was created from `Arch/Arc Drawing.bim`, User A's "Fire protection routing sample" with 12 routing stops. Offline tests use a local snapshot of it (see "Test case" below). The `.bim` copy is no longer the test case.
 
-**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2 is done: `Routing.Helper` routes `test-data/arc-request.json` in loop mode, visiting all 12 stops and returning to the riser, and the app's `build:helper` and `HelperClient` now use it (see "Phases → Phase 2"). Phase 3, the Studio app, is under way: chunks 3.1 (no diagonal links or spurs), 3.2 (progress and timeouts) and 3.3 (the backend `route`) are done. Its chunks, status and the decisions taken at the end of Phase 2 are under "Phases → Phase 3".
+**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2 is done: `Routing.Helper` routes `test-data/arc-request.json` in loop mode, visiting all 12 stops and returning to the riser, and the app's `build:helper` and `HelperClient` now use it (see "Phases → Phase 2"). Phase 3, the Studio app, is under way: chunks 3.1 (no diagonal links or spurs), 3.2 (progress and timeouts), 3.3 (the backend `route`) and 3.4 (the `RoutingWidget`) are done. Its chunks, status and the decisions taken at the end of Phase 2 are under "Phases → Phase 3".
 
 Decisions so far:
 - BHoM runs in a **local .NET helper process** that **ships inside the Studio app**. BHoM comes from **NuGet**, not from `C:\ProgramData\BHoM`.
@@ -419,8 +419,9 @@ studio-app/          scaffolded with: npx @itwin/studio-apps-cli@latest apps ini
                      imodelReader.test.ts, routingRequest.test.ts (on temp copies of the test iModels; testData.ts),
                      arcRequest.test.ts (test-data/arc-request.json is valid and up to date),
                      routeRun.test.ts (settings on top of the defaults; a run on a temp copy with the published helper)
-  frontend/          index.tsx, RoutingWidget.tsx (service, mode, penalties, run, results), decorators
-                     RoutingSpikeWidget.tsx (Phase 0; replaced by RoutingWidget)
+  frontend/          index.tsx, RoutingWidget.tsx (settings, Run, progress bar) + RoutingWidget.css, RoutingResults.tsx (results table, warnings),
+                     decorators
+    tests/           jest (jsdom): index.test.tsx, RoutingWidget.test.tsx (settings, progress and results with a faked IPC)
   common/            RoutingIpc.ts (IPC interface), RoutingContract.ts (contract TS types)
   assets/helper/     published helper, win-x64 (build output, git-ignored); copied into dist/assets/helper
   routing.config.json  class/JSON-path mapping for Spaces/Walls/Beams/Columns/markers, tier rules, systems, defaults
@@ -599,8 +600,8 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
     - uses the Phase 0 write path: shared locks, then one `withEditTxn` per committed option
     - on "Arc Drawing - BHoM routing", deletes the two Phase 0 "Spike B test box" elements (`[2-4]`, `[2-5]`) the first time it writes
   - push: `pushPendingChanges` from Phase 0 (`BriefcaseDb.pushChanges` with Studio's sign-in)
-  - IPC: `route(settings)` on `common/RoutingIpc.ts` and the backend `IpcHandler`, with progress sent from the backend to the frontend (`IpcHost.send` → `IpcApp.addListener` on the app channel `routing-progress`) — done in chunk 3.3. The spike methods go in chunk 3.4. Until then, the Phase 0 widget's "Run helper" button gets an error from the new helper, which needs a `request`.
-- **Frontend widget** (`RoutingWidget.tsx` replaces Phase 0's `RoutingSpikeWidget.tsx`, registered the same way on the viewer frontstage):
+  - IPC: `route(settings)` on `common/RoutingIpc.ts` and the backend `IpcHandler`, with progress sent from the backend to the frontend (`IpcHost.send` → `IpcApp.addListener` on the app channel `routing-progress`) — done in chunk 3.3. The Phase 0 spike methods and widget were removed in chunk 3.4.
+- **Frontend widget** (`RoutingWidget.tsx` replaced Phase 0's `RoutingSpikeWidget.tsx` in chunk 3.4, registered the same way on the viewer frontstage; settings, Run, progress bar and results are done):
   - pick the service type, algorithm, grid spacings (defaults: 2 m for the matrix, 1 m for the legs), penalties and duct size. Mode is loop only until TreeRouter is asked for.
   - Run, with the progress bar
   - results table (order, per-leg and total length and costs, elbows, penetrations, warnings, time)
@@ -632,7 +633,6 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
       - Killing the helper mid-route fails that request, and a fresh helper is warmed up and answers.
       - A 50 ms timeout rejects the request and replaces the helper.
       - `activateBackend` starts the warm-up.
-    - The Phase 0 widget's "Run helper" button still gets an error until chunk 3.4 replaces it.
   - Chunk 3.3, backend `route` — done.
     - `RoutingIpc.route(settings)` reads the active briefcase and routes it, returning a `RouteResult`: the request, the helper's response, and the read and route times. Each progress line goes to the frontend as a `RoutingProgress` on `StudioHost.appChannel("routing-progress")` (`ROUTING_PROGRESS_CHANNEL`).
     - `RouteSettings` are the panel's values: system, algorithm, grid, penalties (tier multipliers one by one) and section. Anything left out, or undefined, keeps its `routing.config.json` default. Mode is always loop.
@@ -643,6 +643,19 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
     - Tested in jest:
       - `applySettings` keeps the defaults and ignores undefined values.
       - On a temp copy of the live snapshot with the published helper, a run with `elbow` 3 reads the same layout and markers as `test-data/arc-request.json` (with that elbow penalty), routes all 12 stops in 13 legs, and passes on 78 + 13 progress lines. A second run started during it is refused.
+  - Chunk 3.4, `RoutingWidget` — done.
+    - The "BHoM routing" widget replaces the Phase 0 spike widget in the right panel of the viewer frontstage. `RoutingSpikeWidget.tsx` and its CSS are deleted, as are the spike IPC methods (`runHelper`, `readBriefcase`, `writeTestBox`, `pushChanges`) and `HelperSpikeResult`. `briefcaseSpike.ts` stays for chunks 3.6 and 3.7, still covered by `spikes.test.ts`.
+    - `RoutingIpc.routeDefaults()` gives the panel the `routing.config.json` defaults and systems (`routeDefaults` in `backend/routeRun.ts`).
+    - Settings: service (its section comes with it), algorithm (A* or Dijkstra), grid spacings, penalties, the three tier multipliers and adjacency, and the section (round diameter, or rectangular width and height). Mode is shown as Loop. The fields are plain HTML in a `<form>`.
+      - Sliders, with the value beside them: matrix spacing 0.5–4 m (step 0.5), leg spacing 0.5–2 m (step 0.25; 0.5 m takes minutes on the test case), wall, beam and crossover penalties 0–20 and elbow 0–10 (step 0.5). A range stretches to take in a config default outside it.
+      - Number fields, with `min` limits (multipliers ≥ 1, section sizes ≥ 0.01 m), so the browser blocks Run while a value is invalid.
+      - The dropdowns use the theme's colours (`--iui-color-background` and `--iui-color-text`, falling back to black and white). A transparent `<select>` left its option list white on white in Studio's dark theme.
+    - Run sends the settings to `route`. While it runs, the form is locked and a `<progress>` bar shows "Reading the iModel and starting the router…" (indeterminate), then "Cost matrix n / 78" and "Leg n / 13", from the `routing-progress` events.
+    - Results (`RoutingResults.tsx`): status, routing time and iModel read time (ms), the stop order by name, a row per leg (from → to, length, cost, elbows, wall and beam penetrations, crossings, solve time) with a totals row, the cost breakdown, and the warnings. A failed leg's row is red, with its message as a tooltip. An error from the backend shows in red.
+    - Tested in jest (jsdom, with the IPC proxy and progress listener faked, on the contract's example request and response): the form starts from the defaults and sends the edited settings, changing the service resets the section, the progress labels and bar follow the events, and the results table, totals row and warnings appear. `routeDefaults` is tested in the backend. `pnpm build` bundles the widget and its CSS.
+    - **Curtis check — pass** (2026-12-10, on the live "Arc Drawing - BHoM routing"). The warm-up paid the cold start at activation (`helper warm-up: ok after 15231 ms`). Run showed the progress bar and then the results: status ok, the order S8 S9 S7 S2 S5 S6 S12 S11 S4 S10 S1 S3, 13 legs, 264.4 m, cost 639.5, 69 elbows, 11 wall and 18 beam crossings, and no crossovers. The iModel was read in 36 ms and routed in 2.9 s.
+      - That differs from the snapshot because User A has reclassified the live model since changeset 7: Open office is no longer `no-route`, so S3 has no spur or warning (two `stopInProhibitedSpace` warnings, for S1 and S2), and leg 1 now crosses a wall.
+      - **Decision:** Curtis runs on the live model and may differ from the tests. The jest and NUnit expectations stay pinned to the changeset 7 snapshot and `test-data/arc-request.json`, which remain the test case.
 - **Stretch: auto-route on model changes.** A user changes the room layout or the room classification in the iModel, and the app reroutes by itself.
   - An "Auto-route" toggle in the widget, off by default.
   - The backend listens for changes to the active briefcase: local transactions (`TxnManager` events such as `onCommitted` and `onChangesApplied`) and pulled changesets. Confirm the exact events in `@itwin/core-backend` 5.15 at the start of the chunk.
@@ -700,6 +713,7 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
    - Raise `penalties.elbow` and check the number of elbows falls.
    - Raise `penalties.beamPenetration` and check the number of beam crossings falls. On "Arc Drawing - BHoM routing" it stays at 18, the layout's minimum (see Phase 2, chunk 10), so check it on a layout with a way round a beam.
    - Watch the progress bar run through the cost matrix and the legs.
+   - The app's backend log lines (tagged `|bhom-routing|`: the warm-up, and a `route:` line per run) are in `%LOCALAPPDATA%\Bentley\Logs\iTwinStudio\itwin-studio-app\itwin-studio-app.<date>.log`.
    - Tree mode: only once TreeRouter is asked for.
    - Stretch: with Auto-route on, change a Space's classification, wait 120 s, and check the route updates on its own.
 6. Commit an option, push it, and confirm the changeset and Named Version appear on the iModel (portal or `GET /imodels/{id}/changesets`). Reopen it in Curtis and confirm the ducts show in the "MEP Routing" model.

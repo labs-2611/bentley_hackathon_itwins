@@ -1,7 +1,8 @@
 import type { IModelDb } from "@itwin/core-backend";
 import type { RoutingRequest, RoutingResponse } from "../common/RoutingContract";
-import type { RouteResult, RouteSettings, RoutingProgress } from "../common/RoutingIpc";
+import type { RouteDefaults, RouteResult, RouteSettings, RoutingProgress } from "../common/RoutingIpc";
 import type { HelperClient } from "./helperClient";
+import { loadRoutingConfig, type RoutingConfig } from "./routingConfig";
 import { buildRoutingRequest } from "./routingRequest";
 
 // One routing run from the panel: read the briefcase into a RoutingRequest, send it to the helper, return its response.
@@ -11,6 +12,11 @@ let running = false;
 /** The settings' values that are set. IPC can carry undefined values, which must not replace a default. */
 function defined<T extends object>(values: T | undefined): Partial<T> {
   return Object.fromEntries(Object.entries(values ?? {}).filter(([, value]) => value !== undefined)) as Partial<T>;
+}
+
+/** The config defaults the panel starts from, and the systems it can route. */
+export function routeDefaults(config: RoutingConfig = loadRoutingConfig()): RouteDefaults {
+  return { ...config.defaults, systems: config.systems };
 }
 
 /** The request with the panel's settings on top of its config defaults. */

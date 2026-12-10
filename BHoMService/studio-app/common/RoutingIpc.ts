@@ -1,4 +1,4 @@
-import type { RoutingAlgorithm, RoutingGrid, RoutingPenalties, RoutingRequest, RoutingResponse, RoutingSection } from "./RoutingContract";
+import type { OutputKind, RoutingAlgorithm, RoutingGrid, RoutingPenalties, RoutingRequest, RoutingResponse, RoutingSection } from "./RoutingContract";
 
 // Frontend <-> backend IPC contract. Wrap each channel with appChannel on both sides.
 export const ROUTING_CHANNEL = "routing";
@@ -24,6 +24,15 @@ export interface RouteSettings {
   section?: RoutingSection;
 }
 
+/** The routing.config.json defaults the panel starts from, and the systems it can route. */
+export interface RouteDefaults {
+  system: string;
+  algorithm: RoutingAlgorithm;
+  grid: Omit<RoutingGrid, "extent">;
+  penalties: RoutingPenalties;
+  systems: Record<string, { outputKind: OutputKind; section: RoutingSection }>;
+}
+
 /** One run: the request read from the active briefcase, the helper's response, and the time each took, in milliseconds. */
 export interface RouteResult {
   request: RoutingRequest;
@@ -32,14 +41,7 @@ export interface RouteResult {
   routeMs: number;
 }
 
-export interface HelperSpikeResult {
-  helperPath: string;
-  appInstallationDir: string;
-  spawnMs: number;
-  roundTripMs: number;
-  response: Record<string, unknown>;
-}
-
+// Results of the Phase 0 write and push code in backend/briefcaseSpike.ts, which chunks 3.6 and 3.7 build on.
 export interface BriefcaseReadResult {
   iModelKey: string;
   counts: Record<string, number>;
@@ -65,10 +67,8 @@ export interface BriefcasePushResult {
 }
 
 export interface RoutingIpcInterface {
+  /** The config defaults and systems, to fill in the panel. */
+  routeDefaults(): Promise<RouteDefaults>;
   /** Reads the active briefcase with these settings and routes it. Progress arrives on ROUTING_PROGRESS_CHANNEL. One run at a time. */
   route(settings: RouteSettings): Promise<RouteResult>;
-  runHelper(size: number): Promise<HelperSpikeResult>;
-  readBriefcase(): Promise<BriefcaseReadResult>;
-  writeTestBox(): Promise<BriefcaseWriteResult>;
-  pushChanges(): Promise<BriefcasePushResult>;
 }

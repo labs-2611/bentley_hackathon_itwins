@@ -1,0 +1,144 @@
+/* Studio resets native control styles, so the panel needs its own look. Inline styles are blocked by CSP. */
+.bhom-routing {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+}
+
+.bhom-routing fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.bhom-routing h4 {
+  margin: 8px 0 0;
+}
+
+.bhom-field {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.bhom-field input,
+.bhom-field select {
+  width: 9em;
+  padding: 2px 4px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+}
+
+/* A transparent select leaves its option list to the OS, which draws white text on white in Studio's dark theme.
+   Use the theme's own colours (iTwinUI variables), falling back to black. */
+.bhom-field select,
+.bhom-field option {
+  background-color: var(--iui-color-background, #000);
+  color: var(--iui-color-text, #fff);
+}
+
+/* A slider and its value, in the space a number field takes. */
+.bhom-slider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 12em;
+}
+
+.bhom-field .bhom-slider input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  accent-color: var(--iui-color-border-accent, currentColor);
+}
+
+.bhom-slider output {
+  width: 2.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.bhom-field input:invalid {
+  border-color: #d9534f;
+}
+
+.bhom-button {
+  padding: 6px 10px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.bhom-button:hover:not(:disabled) {
+  background: rgba(127, 127, 127, 0.2);
+}
+
+.bhom-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.bhom-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bhom-progress progress {
+  width: 100%;
+}
+
+.bhom-error,
+.bhom-status-failed,
+.bhom-failed {
+  color: #d9534f;
+}
+
+.bhom-status-partial {
+  color: #f0ad4e;
+}
+
+.bhom-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bhom-table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.bhom-table th,
+.bhom-table td {
+  padding: 1px 4px;
+  text-align: right;
+}
+
+.bhom-table th:nth-child(2),
+.bhom-table td:nth-child(2),
+.bhom-table tfoot td:first-child {
+  text-align: left;
+}
+
+.bhom-table thead,
+.bhom-table tfoot {
+  border-bottom: 1px solid currentColor;
+  border-top: 1px solid currentColor;
+}
+
+.bhom-warnings {
+  margin: 0;
+  padding-left: 1.2em;
+}
