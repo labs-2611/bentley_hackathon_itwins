@@ -5,6 +5,7 @@ import { UiFramework, UiItemsManager } from "@itwin/appui-react";
 import React from "react";
 import { frontstageId, getFrontstageProvider } from "./ViewerFrontstage";
 import { getRoutingWidgetProvider } from "./RoutingWidget";
+import { routingDecorator } from "./RoutingDecorator";
 import { StudioApp } from "@itwin/studio-apps-frontend-api";
 
 const SidebarButtonId = `${LOCALE_NAMESPACE}:viewer`;
@@ -17,6 +18,7 @@ export async function activateFrontend(): Promise<void> {
   const routingProvider = getRoutingWidgetProvider();
   UiItemsManager.register(routingProvider, { stageIds: [frontstageId] });
   listeners.push(() => UiItemsManager.unregister(routingProvider.id));
+  listeners.push(IModelApp.viewManager.addDecorator(routingDecorator));
 
   // Add a button to the sidebar navigation panel. Once user clicks on it, the app activates it's own frontstage.
   StudioApp.addSidebarButton({
@@ -35,6 +37,7 @@ export async function activateFrontend(): Promise<void> {
   // Since the frontstage needs an active iModel connection, the sidebar button is disabled unless/until one is selected.
   // Additional checks could be performed here, e.g. to check for required schemas/ verify that the iModel was opened for writing, etc.
   const onIModelConnectionChanged = (iModel?: IModelConnection) => {
+    routingDecorator.setResult(undefined); // the last route belongs to the iModel that was open
     StudioApp.updateSidebarButton({
       id: SidebarButtonId,
       isDisabled: iModel === undefined,

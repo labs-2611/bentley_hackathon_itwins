@@ -142,3 +142,10 @@
   margin: 0;
   padding-left: 1.2em;
 }
+
+.bhom-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 4px;
+}

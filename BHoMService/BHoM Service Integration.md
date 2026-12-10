@@ -11,7 +11,7 @@ The aim is a working **hackathon demo**: one floor and one service run. The run 
 
 **Test case:** the live iModel **"Arc Drawing - BHoM routing"** in the iTwin "Test", which User A edits directly. It was created from `Arch/Arc Drawing.bim`, User A's "Fire protection routing sample" with 12 routing stops. Offline tests use a local snapshot of it (see "Test case" below). The `.bim` copy is no longer the test case.
 
-**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2 is done: `Routing.Helper` routes `test-data/arc-request.json` in loop mode, visiting all 12 stops and returning to the riser, and the app's `build:helper` and `HelperClient` now use it (see "Phases → Phase 2"). Phase 3, the Studio app, is under way: chunks 3.1 (no diagonal links or spurs), 3.2 (progress and timeouts), 3.3 (the backend `route`) and 3.4 (the `RoutingWidget`) are done. Its chunks, status and the decisions taken at the end of Phase 2 are under "Phases → Phase 3".
+**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2 is done: `Routing.Helper` routes `test-data/arc-request.json` in loop mode, visiting all 12 stops and returning to the riser, and the app's `build:helper` and `HelperClient` now use it (see "Phases → Phase 2"). Phase 3, the Studio app, is under way: chunks 3.1 (no diagonal links or spurs), 3.2 (progress and timeouts), 3.3 (the backend `route`), 3.4 (the `RoutingWidget`) and 3.5 (the viewer decorators) are done. Its chunks, status and the decisions taken at the end of Phase 2 are under "Phases → Phase 3".
 
 Decisions so far:
 - BHoM runs in a **local .NET helper process** that **ships inside the Studio app**. BHoM comes from **NuGet**, not from `C:\ProgramData\BHoM`.
@@ -420,8 +420,9 @@ studio-app/          scaffolded with: npx @itwin/studio-apps-cli@latest apps ini
                      arcRequest.test.ts (test-data/arc-request.json is valid and up to date),
                      routeRun.test.ts (settings on top of the defaults; a run on a temp copy with the published helper)
   frontend/          index.tsx, RoutingWidget.tsx (settings, Run, progress bar) + RoutingWidget.css, RoutingResults.tsx (results table, warnings),
-                     decorators
-    tests/           jest (jsdom): index.test.tsx, RoutingWidget.test.tsx (settings, progress and results with a faked IPC)
+                     RoutingDecorator.ts (paths, numbered stops and the leg grid in the view)
+    tests/           jest (jsdom): index.test.tsx, RoutingWidget.test.tsx (settings, progress and results with a faked IPC),
+                     RoutingDecorator.test.ts
   common/            RoutingIpc.ts (IPC interface), RoutingContract.ts (contract TS types)
   assets/helper/     published helper, win-x64 (build output, git-ignored); copied into dist/assets/helper
   routing.config.json  class/JSON-path mapping for Spaces/Walls/Beams/Columns/markers, tier rules, systems, defaults
@@ -605,7 +606,7 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
   - pick the service type, algorithm, grid spacings (defaults: 2 m for the matrix, 1 m for the legs), penalties and duct size. Mode is loop only until TreeRouter is asked for.
   - Run, with the progress bar
   - results table (order, per-leg and total length and costs, elbows, penetrations, warnings, time)
-  - viewer decorators: grid, numbered stops, path
+  - viewer decorators: grid, numbered stops, path — done in chunk 3.5
   - "Commit option": write the ducts, save, push from our backend, then name the version
 - **Chunks**, each small and reviewable, committed by the user:
   1. **3.1 Orthogonal marker links and spurs** (C#): L-shaped links through a bend node, the arrival-direction copy only, the bend costed as an elbow; axis-aligned spurs. Update the terminal and leg tests, and rerun the `arc-request.json` smoke test.
@@ -656,6 +657,15 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
     - **Curtis check — pass** (2026-12-10, on the live "Arc Drawing - BHoM routing"). The warm-up paid the cold start at activation (`helper warm-up: ok after 15231 ms`). Run showed the progress bar and then the results: status ok, the order S8 S9 S7 S2 S5 S6 S12 S11 S4 S10 S1 S3, 13 legs, 264.4 m, cost 639.5, 69 elbows, 11 wall and 18 beam crossings, and no crossovers. The iModel was read in 36 ms and routed in 2.9 s.
       - That differs from the snapshot because User A has reclassified the live model since changeset 7: Open office is no longer `no-route`, so S3 has no spur or warning (two `stopInProhibitedSpace` warnings, for S1 and S2), and leg 1 now crosses a wall.
       - **Decision:** Curtis runs on the live model and may differ from the tests. The jest and NUnit expectations stay pinned to the changeset 7 snapshot and `test-data/arc-request.json`, which remain the test case.
+  - Chunk 3.5, viewer decorators — done.
+    - `RoutingDecorator` (`frontend/RoutingDecorator.ts`) is added to the view manager when the app activates and removed when it deactivates. After each Run the widget hands it the `RouteResult`, and it draws in spatial views:
+      - each routed leg's `path` as a 4 px line, in six colours cycled by leg, so neighbouring legs differ. Failed legs have no path.
+      - a marker per terminal: the origin as a green square "O", each stop as a blue circle numbered in visiting order, and a stop the order leaves out as a grey "–". Hovering shows the name ("3: S7").
+      - optionally ("Show the 1 m leg grid in the view", under Run), the leg grid's nodes as grey dots.
+    - Paths and grid are world overlays, drawn over the model: at 3.15 m the routes sit in the beam zone, under the L2 slab and inside the ceiling, so depth-tested graphics would be hidden in most views.
+    - The grid is worked out in the frontend from the run's request, with the same rules as `Create.GridModel` (Space containment with routable Spaces winning on shared edges, prohibited Spaces and column clearance removed). On `arc-request.json` it gives the router's 1,822 nodes at 1 m and 471 at 2 m, which the test checks, so the two can't drift apart unnoticed.
+    - The decorator keeps the last result: closing and reopening the panel shows the same results, and changing iModel clears them.
+    - Tested in jest: the grid counts above; a path and colour per routed leg; the origin and stop labels, including a stop left out of the order; the decorator draws a path per leg and a marker per terminal, the grid only when asked, and nothing before a run, after clearing or in a drawing view; activation adds the decorator and deactivation removes it; the widget hands over the result and switches the grid.
 - **Stretch: auto-route on model changes.** A user changes the room layout or the room classification in the iModel, and the app reroutes by itself.
   - An "Auto-route" toggle in the widget, off by default.
   - The backend listens for changes to the active briefcase: local transactions (`TxnManager` events such as `onCommitted` and `onChangesApplied`) and pulled changesets. Confirm the exact events in `@itwin/core-backend` 5.15 at the start of the chunk.

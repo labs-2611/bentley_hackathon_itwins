@@ -1,9 +1,10 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { IpcApp } from "@itwin/core-frontend";
+import { IModelApp, IpcApp } from "@itwin/core-frontend";
 import type { RoutingRequest, RoutingResponse } from "../../common/RoutingContract";
 import type { RouteDefaults, RouteResult, RouteSettings, RoutingIpcInterface, RoutingProgress } from "../../common/RoutingIpc";
 import { RoutingWidget } from "../RoutingWidget";
+import { routingDecorator } from "../RoutingDecorator";
 // The contract's worked example: the FP riser, S1 in the Clean lab, S2, and back. It lives outside the package, so it isn't imported.
 const request = jest.requireActual<RoutingRequest>("../../../contract/routing-request.example.json");
 const response = jest.requireActual<RoutingResponse>("../../../contract/routing-response.example.json");
@@ -25,6 +26,8 @@ describe("RoutingWidget", () => {
   const route = jest.fn(async (_settings: RouteSettings) => new Promise<RouteResult>((resolve) => (finishRoute = resolve)));
 
   beforeEach(() => {
+    jest.spyOn(IModelApp, "viewManager", "get").mockReturnValue({ invalidateDecorationsAllViews: jest.fn() } as unknown as typeof IModelApp.viewManager);
+    routingDecorator.setResult(undefined);
     const ipc = { routeDefaults: async () => defaults, route } as Partial<RoutingIpcInterface>;
     jest.spyOn(IpcApp, "makeIpcProxy").mockReturnValue(ipc);
     jest.spyOn(IpcApp, "addListener").mockImplementation((_channel, listener) => {
@@ -69,5 +72,13 @@ describe("RoutingWidget", () => {
     expect(screen.getByText("Warnings (1)")).toBeInTheDocument();
     expect(screen.getByText("stopInProhibitedSpace")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
+
+    // The view draws the result, and the grid when asked.
+    expect(routingDecorator.result?.response).toBe(response);
+    const grid = screen.getByLabelText("Show the 1 m leg grid in the view");
+    expect(grid).not.toBeChecked();
+    fireEvent.click(grid);
+    expect(routingDecorator.showGrid).toBe(true);
+    routingDecorator.setShowGrid(false);
   });
 });

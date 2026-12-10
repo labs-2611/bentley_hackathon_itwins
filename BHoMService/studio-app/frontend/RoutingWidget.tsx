@@ -4,10 +4,11 @@ import { StagePanelLocation, StagePanelSection, type UiItemsProvider, WidgetStat
 import { StudioApp } from "@itwin/studio-apps-frontend-api";
 import type { RoutingAlgorithm, RoutingSection } from "../common/RoutingContract";
 import { type RouteDefaults, type RouteResult, type RouteSettings, ROUTING_CHANNEL, ROUTING_PROGRESS_CHANNEL, type RoutingIpcInterface, type RoutingProgress } from "../common/RoutingIpc";
+import { routingDecorator } from "./RoutingDecorator";
 import { RoutingResults } from "./RoutingResults";
 import "./RoutingWidget.css";
 
-// The routing panel: settings, Run with a progress bar, then the results. SI units: metres, equivalent metres for penalties.
+// The routing panel: settings, Run with a progress bar, then the results, which the view also draws (RoutingDecorator). SI units: metres, equivalent metres for penalties.
 const routingIpc = () => IpcApp.makeIpcProxy<RoutingIpcInterface>(StudioApp.appChannel(ROUTING_CHANNEL));
 
 type Settings = Required<RouteSettings> & Pick<RouteDefaults, "grid" | "penalties">;
@@ -49,7 +50,9 @@ export function RoutingWidget() {
   const [settings, setSettings] = React.useState<Settings>();
   const [running, setRunning] = React.useState(false);
   const [progress, setProgress] = React.useState<RoutingProgress>();
-  const [result, setResult] = React.useState<RouteResult>();
+  // The decorator keeps the last result, so closing and reopening the panel shows what the view still draws.
+  const [result, setResult] = React.useState<RouteResult | undefined>(routingDecorator.result);
+  const [showGrid, setShowGrid] = React.useState(routingDecorator.showGrid);
   const [error, setError] = React.useState<string>();
 
   React.useEffect(() => {
@@ -77,7 +80,9 @@ export function RoutingWidget() {
     setProgress(undefined);
     setError(undefined);
     try {
-      setResult(await routingIpc().route(settings));
+      const routed = await routingIpc().route(settings);
+      routingDecorator.setResult(routed);
+      setResult(routed);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -145,7 +150,13 @@ export function RoutingWidget() {
         <span>{progressLabel(progress)}</span>
       </div>}
       {error && <div className="bhom-error">{error}</div>}
-      {result && !running && <RoutingResults result={result} />}
+      {result && !running && <>
+        <label className="bhom-check">
+          <input type="checkbox" checked={showGrid} onChange={(e) => { routingDecorator.setShowGrid(e.target.checked); setShowGrid(e.target.checked); }} />
+          Show the {result.request.grid.legSpacing} m leg grid in the view
+        </label>
+        <RoutingResults result={result} />
+      </>}
     </form>
   );
 }
