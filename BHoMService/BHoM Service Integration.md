@@ -11,7 +11,7 @@ The aim is a working **hackathon demo**: one floor and one service run. The run 
 
 **Test case:** the live iModel **"Arc Drawing - BHoM routing"** in the iTwin "Test", which User A edits directly. It was created from `Arch/Arc Drawing.bim`, User A's "Fire protection routing sample" with 12 routing stops. Offline tests use a local snapshot of it (see "Test case" below). The `.bim` copy is no longer the test case.
 
-**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2 is done: `Routing.Helper` routes `test-data/arc-request.json` in loop mode, visiting all 12 stops and returning to the riser, and the app's `build:helper` and `HelperClient` now use it (see "Phases → Phase 2"). Phase 3, the Studio app, is under way: chunks 3.1 (no diagonal links or spurs), 3.2 (progress and timeouts), 3.3 (the backend `route`), 3.4 (the `RoutingWidget`), 3.5 (the viewer decorators) and 3.6 (the duct writer) are done. Its chunks, status and the decisions taken at the end of Phase 2 are under "Phases → Phase 3".
+**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2 is done: `Routing.Helper` routes `test-data/arc-request.json` in loop mode, visiting all 12 stops and returning to the riser, and the app's `build:helper` and `HelperClient` now use it (see "Phases → Phase 2"). Phase 3, the Studio app, is under way: chunks 3.1 (no diagonal links or spurs), 3.2 (progress and timeouts), 3.3 (the backend `route`), 3.4 (the `RoutingWidget`), 3.5 (the viewer decorators) and 3.6 (the duct writer) are done, and 3.7 (the commit option) was replaced by a decision to push from Studio's Version control tab. Its chunks, status and the decisions taken at the end of Phase 2 are under "Phases → Phase 3".
 
 Decisions so far:
 - BHoM runs in a **local .NET helper process** that **ships inside the Studio app**. BHoM comes from **NuGet**, not from `C:\ProgramData\BHoM`.
@@ -148,7 +148,7 @@ The iModel `0bbafb07-5647-40e1-8cbb-bf393844055b` in the iTwin "Test". It was cr
 - It needs no token and makes no iTwin Platform call, but Curtis must have opened the iModel and pulled the changes you want.
 - The jest expectations are pinned to the snapshot they were written against, currently **changeset 7** (`4cebc101…`). After refreshing the snapshot, a failing test means User A's data changed.
 - `tools/dump-request` writes `test-data/arc-request.json` from the snapshot, using the app's own reader and config. The file is committed, so the helper can be built and tested without Studio or the snapshot. A jest test fails when the file no longer matches what the reader gives, so regenerate it after changing the reader, the config or the snapshot.
-- The `Arc Drawing - copy.bim` of the original file is now used only by the Phase 0 spike tests and by the reader's JSON-fallback test (an iModel without the `ArcRouting` schema).
+- The `Arc Drawing - copy.bim` of the original file is now used only by the reader's JSON-fallback test (an iModel without the `ArcRouting` schema).
 
 **Changes in the live iModel since `Arc Drawing.bim`** (changeset 7):
 - A new schema **`ArcRouting` 1.0.0** adds the `SpaceRouting` aspect (an `ElementUniqueAspect`, owned through `SpaceOwnsRouting`) on all 25 Spaces. Its properties are `routeClassification` and `ClassifiedBy`. It's the "Space Routing" group in the Properties panel.
@@ -412,9 +412,8 @@ studio-app/          scaffolded with: npx @itwin/studio-apps-cli@latest apps ini
                      (the CLI names the folder after --name; renamed to studio-app, app id stays bhom-routing)
   backend/           index.ts (activateBackend, IpcHandler), helperClient.ts, routeRun.ts (one run: read, route, progress), routingConfig.ts,
                      imodelReader.ts, routingRequest.ts, ductWriter.ts
-                     briefcaseSpike.ts (Phase 0; replaced by imodelReader/ductWriter)
     tests/           jest: the published helper (helperClient.test.ts: ping, spawn recovery, arc-request.json → progress and a schema-valid response, timeouts, crash restart),
-                     offline read and write on a .bim copy (spikes.test.ts),
+                     ductWriter.test.ts, routeRun.test.ts,
                      contract schemas (contract.test.ts, contractSchemas.ts: ajv helper), routingConfig.test.ts,
                      imodelReader.test.ts, routingRequest.test.ts (on temp copies of the test iModels; testData.ts),
                      arcRequest.test.ts (test-data/arc-request.json is valid and up to date),
@@ -442,7 +441,7 @@ tools/
   create-imodel/     Node script: creates an iModel in an iTwin from a local .bim baseline (iModels API, token from env)
   dump-request/      Node script: opens a .bim snapshot, runs the same reader as the app, writes a RoutingRequest JSON
   snapshot-briefcase/  Node script: copies Curtis's local briefcase of the live iModel to test-data as a standalone .bim
-test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Arc Drawing - copy.bim (Phase 0 spikes),
+test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Arc Drawing - copy.bim (the original file, without the ArcRouting schema),
                      both git-ignored; arc-request.json (committed)
 ```
 
@@ -589,6 +588,7 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
   - **Duplicate pieces are fine.** At each stop the riser appears in both legs, and a spur is run twice. We are demoing duct placement on the optimal route, not a detailed design, so the writer places every segment as returned.
   - **No diagonals.** Marker links and spurs are axis-aligned (see "Routing model", step 6).
   - **Licence notice.** Add `assets/helper/THIRD-PARTY-NOTICES.txt` (BHoM, LGPL-3.0) before the ZIP is shared.
+  - **Pushing stays in Studio's Version control tab** (decided during chunk 3.7). "Place pipes" only saves to the briefcase; the user reviews and pushes from Version control, and names versions there. The deliberate step before the shared model changes is wanted. Automating push and naming from our panel can be revisited.
   - **Commits.** The user makes every commit. Each chunk ends with a hand-off: files, verify commands, plan updates, a commit message file and the `git add` command.
 - **Helper protocol for progress.** While a `route` request runs, the helper writes `{"id", "progress": {"stage": "matrix" | "legs", "done", "total"}}` lines before the final `{"id", "ok", "response"}`. `Compute.Route` takes an optional progress callback. `HelperClient.request` takes an `onProgress` callback: lines with `progress` go to it, and the reply with `ok` resolves the request.
 - **Backend:**
@@ -600,14 +600,14 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
     - a new run of the same system replaces every element of that system an earlier run placed, pushed or not (decision below)
     - uses the Phase 0 write path: shared locks, then one `withEditTxn` per committed option
     - on "Arc Drawing - BHoM routing", deletes the two Phase 0 "Spike B test box" elements (`[2-4]`, `[2-5]`) the first time it writes
-  - push: `pushPendingChanges` from Phase 0 (`BriefcaseDb.pushChanges` with Studio's sign-in)
+  - push: not in our app (decision below). The user pushes from Studio's Version control tab; Phase 0's `pushPendingChanges` was removed in chunk 3.7.
   - IPC: `route(settings)` on `common/RoutingIpc.ts` and the backend `IpcHandler`, with progress sent from the backend to the frontend (`IpcHost.send` → `IpcApp.addListener` on the app channel `routing-progress`) — done in chunk 3.3. The Phase 0 spike methods and widget were removed in chunk 3.4.
 - **Frontend widget** (`RoutingWidget.tsx` replaced Phase 0's `RoutingSpikeWidget.tsx` in chunk 3.4, registered the same way on the viewer frontstage; settings, Run, progress bar and results are done):
   - pick the service type, algorithm, grid spacings (defaults: 2 m for the matrix, 1 m for the legs), penalties and duct size. Mode is loop only until TreeRouter is asked for.
   - Run, with the progress bar
   - results table (order, per-leg and total length and costs, elbows, penetrations, warnings, time)
   - viewer decorators: grid, numbered stops, path — done in chunk 3.5
-  - "Commit option": write the ducts, save, push from our backend, then name the version
+  - "Place pipes" / "Place ducts": write the elements and save — done in chunk 3.6. Pushing and naming versions are left to Studio's Version control tab (chunk 3.7).
 - **Chunks**, each small and reviewable, committed by the user:
   1. **3.1 Orthogonal marker links and spurs** (C#): L-shaped links through a bend node, the arrival-direction copy only, the bend costed as an elbow; axis-aligned spurs. Update the terminal and leg tests, and rerun the `arc-request.json` smoke test.
   2. **3.2 Progress and timeouts**: progress callback in `Compute.Route`, progress lines from `--serve`, `HelperClient` `onProgress` with the timeout restarting on each line, restart-on-crash, the warm-up ping at activation and 120 s for the first route.
@@ -615,7 +615,7 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
   4. **3.4 `RoutingWidget`**: settings, Run, progress bar, results table and warnings. Replaces `RoutingSpikeWidget` and removes the spike IPC methods.
   5. **3.5 Viewer decorators**: the path per leg, numbered stops, and optionally the grid.
   6. **3.6 `ductWriter`**: segments to `Cone`s or `Box`es in the "MEP Routing" model, replacing the system's earlier runs; deletes the Spike B boxes once. Jest on a temp copy.
-  7. **3.7 Commit option**: save, push and name the version from the widget.
+  7. **3.7 Commit option** — replaced by a decision: pushing stays in Studio's Version control tab. Removes the Phase 0 spike code, which was kept only for the push.
   8. **3.8 Packaging**: `assets/helper/THIRD-PARTY-NOTICES.txt`, `pnpm package`, and a check that the ZIP holds the helper and the notice.
   9. **3.9 Stretch: auto-route on model changes** (below).
 - **Status:**
@@ -681,6 +681,9 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
       - Pushing is done from Studio's **Version control** tab, outside our app: Place pipes only saves to the briefcase, and the user pushes to share with the other users. The first run went out as one changeset (with the box deletions), the later one as changeset #12.
       - Found by that check: the first version replaced only unpushed elements (`txns.queryLocalChanges`), so a run after a push left the pushed pipes in place and the options piled up (160 pipes in the briefcase). Confirmed on a read-only copy of the briefcase: only the second session's two transactions were pending.
       - **Decision:** a run replaces all of its system's elements in MEP Routing, pushed or not. A pushed option lives on in the iModel's history (and its Named Version, once made). Tested by placing, reopening the file and placing again.
+  - Chunk 3.7, commit option — replaced by a decision.
+    - Pushing and naming versions stay in Studio's Version control tab (see the decisions above), so the panel has no push button.
+    - Removed the Phase 0 spike code, which was kept only for this push: `backend/briefcaseSpike.ts` (`readBriefcase`, `writeTestBox`, `pushPendingChanges`), `backend/tests/spikes.test.ts`, and the `Briefcase*Result` types in `common/RoutingIpc.ts`. Its read and write code lives on in `imodelReader` and `ductWriter`; the Phase 0 evidence stays in `phase0-results.md`.
 - **Stretch: auto-route on model changes.** A user changes the room layout or the room classification in the iModel, and the app reroutes by itself.
   - An "Auto-route" toggle in the widget, off by default.
   - The backend listens for changes to the active briefcase: local transactions (`TxnManager` events such as `onCommitted` and `onChangesApplied`) and pulled changesets. Confirm the exact events in `@itwin/core-backend` 5.15 at the start of the chunk.

@@ -41,32 +41,7 @@ export interface RouteResult {
   routeMs: number;
 }
 
-// Results of the Phase 0 write and push code in backend/briefcaseSpike.ts, which chunks 3.6 and 3.7 build on.
-export interface BriefcaseReadResult {
-  iModelKey: string;
-  counts: Record<string, number>;
-  space?: Record<string, unknown>;
-  valve?: Record<string, unknown>;
-  port?: Record<string, unknown>;
-}
-
-export interface BriefcaseWriteResult {
-  modelId: string;
-  categoryId: string;
-  elementId: string;
-  hasPendingTxns: boolean;
-  isReadonly: boolean;
-}
-
-export interface BriefcasePushResult {
-  pushed: boolean;
-  changesetBefore: { id: string; index?: number };
-  changesetAfter: { id: string; index?: number };
-  pushMs: number;
-  hasPendingTxns: boolean;
-}
-
-/** What placeDucts wrote: the elements are saved in the briefcase but not pushed. Lengths in metres. */
+/** What placeDucts wrote: the elements are saved in the briefcase but not pushed (that's done from Studio's Version control tab). Lengths in metres. */
 export interface DuctWriteResult {
   modelId: string;
   categoryId: string;
