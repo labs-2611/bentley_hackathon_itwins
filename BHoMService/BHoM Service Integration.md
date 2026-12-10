@@ -11,7 +11,7 @@ The aim is a working **hackathon demo**: one floor and one service run. The run 
 
 **Test case:** the live iModel **"Arc Drawing - BHoM routing"** in the iTwin "Test", which User A edits directly. It was created from `Arch/Arc Drawing.bim`, User A's "Fire protection routing sample" with 12 routing stops. Offline tests use a local snapshot of it (see "Test case" below). The `.bim` copy is no longer the test case.
 
-**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2 is done: `Routing.Helper` routes `test-data/arc-request.json` in loop mode, visiting all 12 stops and returning to the riser, and the app's `build:helper` and `HelperClient` now use it (see "Phases → Phase 2"). Phase 3, the Studio app, is under way: chunks 3.1 (no diagonal links or spurs), 3.2 (progress and timeouts), 3.3 (the backend `route`), 3.4 (the `RoutingWidget`) and 3.5 (the viewer decorators) are done. Its chunks, status and the decisions taken at the end of Phase 2 are under "Phases → Phase 3".
+**Status:** Phase 0 is done. Spikes A, B and C are all a go, including inside Curtis, and the push from our backend works. Evidence and timings are in `phase0-results.md`. Phase 1 is done: the request and response contract, `routing.config.json`, the reader and the committed test request `test-data/arc-request.json` (see "Data contract", "Routing configuration" and "Test case"). Phase 2 is done: `Routing.Helper` routes `test-data/arc-request.json` in loop mode, visiting all 12 stops and returning to the riser, and the app's `build:helper` and `HelperClient` now use it (see "Phases → Phase 2"). Phase 3, the Studio app, is under way: chunks 3.1 (no diagonal links or spurs), 3.2 (progress and timeouts), 3.3 (the backend `route`), 3.4 (the `RoutingWidget`), 3.5 (the viewer decorators) and 3.6 (the duct writer) are done. Its chunks, status and the decisions taken at the end of Phase 2 are under "Phases → Phase 3".
 
 Decisions so far:
 - BHoM runs in a **local .NET helper process** that **ships inside the Studio app**. BHoM comes from **NuGet**, not from `C:\ProgramData\BHoM`.
@@ -594,10 +594,10 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
 - **Backend:**
   - reader (done in Phase 1): `buildRoutingRequest` on the active briefcase, with the panel's settings on top — done in chunk 3.3. Real polygon extraction is a stretch goal.
   - `helperClient` (from Phase 0): restart-on-crash, progress lines and the timeouts above, on top of the spawn and id matching — done in chunk 3.2.
-  - `ductWriter`:
+  - `ductWriter` — done in chunk 3.6:
     - per segment, a `Box` (rectangular) or `Cone` (round) from `@itwin/core-geometry`
     - written into the "MEP Routing" model, with route metadata (service, leg, order, costs) in `jsonProperties` and `UserLabel`
-    - a new run of the same system replaces the ducts the last run placed and hasn't pushed
+    - a new run of the same system replaces every element of that system an earlier run placed, pushed or not (decision below)
     - uses the Phase 0 write path: shared locks, then one `withEditTxn` per committed option
     - on "Arc Drawing - BHoM routing", deletes the two Phase 0 "Spike B test box" elements (`[2-4]`, `[2-5]`) the first time it writes
   - push: `pushPendingChanges` from Phase 0 (`BriefcaseDb.pushChanges` with Studio's sign-in)
@@ -614,7 +614,7 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
   3. **3.3 Backend `route`**: `RoutingIpc.route(settings)` reads the active briefcase with `buildRoutingRequest`, sends it to the helper and returns the response, pushing progress to the frontend. Jest on a temp copy of the live snapshot with the published helper.
   4. **3.4 `RoutingWidget`**: settings, Run, progress bar, results table and warnings. Replaces `RoutingSpikeWidget` and removes the spike IPC methods.
   5. **3.5 Viewer decorators**: the path per leg, numbered stops, and optionally the grid.
-  6. **3.6 `ductWriter`**: segments to `Cone`s or `Box`es in the "MEP Routing" model, replacing the last unpushed run; deletes the Spike B boxes once. Jest on a temp copy.
+  6. **3.6 `ductWriter`**: segments to `Cone`s or `Box`es in the "MEP Routing" model, replacing the system's earlier runs; deletes the Spike B boxes once. Jest on a temp copy.
   7. **3.7 Commit option**: save, push and name the version from the widget.
   8. **3.8 Packaging**: `assets/helper/THIRD-PARTY-NOTICES.txt`, `pnpm package`, and a check that the ZIP holds the helper and the notice.
   9. **3.9 Stretch: auto-route on model changes** (below).
@@ -666,6 +666,21 @@ test-data/           Arc Drawing - live.bim (snapshot of the live iModel) and Ar
     - The grid is worked out in the frontend from the run's request, with the same rules as `Create.GridModel` (Space containment with routable Spaces winning on shared edges, prohibited Spaces and column clearance removed). On `arc-request.json` it gives the router's 1,822 nodes at 1 m and 471 at 2 m, which the test checks, so the two can't drift apart unnoticed.
     - The decorator keeps the last result: closing and reopening the panel shows the same results, and changing iModel clears them.
     - Tested in jest: the grid counts above; a path and colour per routed leg; the origin and stop labels, including a stop left out of the order; the decorator draws a path per leg and a marker per terminal, the grid only when asked, and nothing before a run, after clearing or in a drawing view; activation adds the decorator and deactivation removes it; the widget hands over the result and switches the grid.
+  - Chunk 3.6, `ductWriter` — done.
+    - `placeDucts(db, result)` (`backend/ductWriter.ts`) writes one `Generic:PhysicalObject` per segment of the response, risers included, into the "MEP Routing" model and category (created if missing), and saves. It doesn't push; that's chunk 3.7.
+      - Geometry, relative to the segment's start (the placement origin): a capped `Cone` for a round section; a capped `Box` for a rectangular one, its width across the run in plan and its height vertical (a riser lays its width along x). Zero-length segments are skipped.
+      - `UserLabel`: "fire-protection leg 1 pipe 1" (system, leg, kind, piece in the leg).
+      - `jsonProperties.bhomRouting`: system, kind, leg, from and to (names), piece, length, section, the leg's length and cost, and the run (time, changeset, stop order by name, total length and cost).
+      - First, in the same `EditTxn`: deletes every element of the same system placed by an earlier run, pushed or not, and any element marked `bhomRouting.spike = "B"` (the two Phase 0 test boxes, `[2-4]` and `[2-5]`). Other systems' ducts stay. Shared locks on the root Subject, dictionary and model, and exclusive locks on what it deletes, as in Phase 0.
+      - Refuses a read-only iModel, a route read from another iModel (`source.iModelKey`), and a route with no segments.
+    - IPC: `placeDucts(result)` returns a `DuctWriteResult` (placed, length, replaced, Spike B boxes deleted). The widget sends back the `RouteResult` it shows, so the backend keeps no state between Run and Place.
+    - Widget: a "Place pipes" (or "Place ducts") button under the results. It reports, for example, "Placed 85 pipes (278.0 m) in the MEP Routing model, replacing 85 from the last run. Saved in the briefcase, not pushed."
+    - Tested in jest on a temp copy of the live snapshot, routed with the published helper: 85 pipes placed, labelled and tagged with the route, and the two Spike B boxes deleted; nothing left unsaved; the first pipe's origin is its segment's start. An HVAC run placed alongside is left alone when the fire-protection run is placed again, which replaces its own 85. Routes from another iModel or with no segments are refused. The cone and box geometry, the riser orientation and the zero-length skip are tested on their own. The widget test checks the button and its report.
+    - **Curtis check — pass** (2026-12-10, live model): "Place pipes" placed 82 pipes and deleted the two Spike B boxes; in a later session, placing again replaced the run within the session ("78 placed, 78 replaced").
+      - The pipes are selectable `Generic:PhysicalObject` elements under MEP Routing › Physical Object.
+      - Pushing is done from Studio's **Version control** tab, outside our app: Place pipes only saves to the briefcase, and the user pushes to share with the other users. The first run went out as one changeset (with the box deletions), the later one as changeset #12.
+      - Found by that check: the first version replaced only unpushed elements (`txns.queryLocalChanges`), so a run after a push left the pushed pipes in place and the options piled up (160 pipes in the briefcase). Confirmed on a read-only copy of the briefcase: only the second session's two transactions were pending.
+      - **Decision:** a run replaces all of its system's elements in MEP Routing, pushed or not. A pushed option lives on in the iModel's history (and its Named Version, once made). Tested by placing, reopening the file and placing again.
 - **Stretch: auto-route on model changes.** A user changes the room layout or the room classification in the iModel, and the app reroutes by itself.
   - An "Auto-route" toggle in the widget, off by default.
   - The backend listens for changes to the active briefcase: local transactions (`TxnManager` events such as `onCommitted` and `onChangesApplied`) and pulled changesets. Confirm the exact events in `@itwin/core-backend` 5.15 at the start of the chunk.

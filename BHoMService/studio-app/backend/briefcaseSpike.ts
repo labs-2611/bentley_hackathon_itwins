@@ -4,7 +4,9 @@ import { Code, ColorDef, GeometryStreamBuilder, IModel, type PhysicalElementProp
 import { Box, Point3d, Range3d } from "@itwin/core-geometry";
 import type { BriefcasePushResult, BriefcaseReadResult, BriefcaseWriteResult } from "../common/RoutingIpc";
 
-export const ROUTING_MODEL_NAME = "MEP Routing";
+import { ROUTING_MODEL_NAME } from "./ductWriter";
+
+export { ROUTING_MODEL_NAME };
 
 async function rows(db: IModelDb, ecsql: string): Promise<Record<string, any>[]> {
   const result: Record<string, any>[] = [];

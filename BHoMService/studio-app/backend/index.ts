@@ -2,7 +2,8 @@ import { IpcHandler, IpcHost } from "@itwin/core-backend";
 import { Logger } from "@itwin/core-bentley";
 import { StudioHost } from "@itwin/studio-apps-backend-api";
 import { LOG_CATEGORY } from "../common/Constants";
-import { type RouteDefaults, type RouteResult, type RouteSettings, ROUTING_CHANNEL, ROUTING_PROGRESS_CHANNEL, type RoutingIpcInterface } from "../common/RoutingIpc";
+import { type DuctWriteResult, type RouteDefaults, type RouteResult, type RouteSettings, ROUTING_CHANNEL, ROUTING_PROGRESS_CHANNEL, type RoutingIpcInterface } from "../common/RoutingIpc";
+import { placeDucts } from "./ductWriter";
 import { HelperClient } from "./helperClient";
 import { routeBriefcase, routeDefaults } from "./routeRun";
 
@@ -23,6 +24,12 @@ class RoutingIpcHandler extends IpcHandler implements RoutingIpcInterface {
     const { status, totals } = result.response;
     Logger.logInfo(LOG_CATEGORY, `route: ${status}, ${totals.length.toFixed(1)} m, read ${result.readMs} ms, routed ${result.routeMs} ms`);
     return result;
+  }
+
+  public async placeDucts(result: RouteResult): Promise<DuctWriteResult> {
+    const written = await placeDucts(activeBriefcase(), result);
+    Logger.logInfo(LOG_CATEGORY, `placeDucts: ${written.placed} placed (${written.length.toFixed(1)} m), ${written.replaced} replaced, ${written.spikeBoxesDeleted} Spike B boxes deleted`);
+    return written;
   }
 }
 

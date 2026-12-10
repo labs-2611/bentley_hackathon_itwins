@@ -3,7 +3,7 @@ import { IpcApp } from "@itwin/core-frontend";
 import { StagePanelLocation, StagePanelSection, type UiItemsProvider, WidgetState } from "@itwin/appui-react";
 import { StudioApp } from "@itwin/studio-apps-frontend-api";
 import type { RoutingAlgorithm, RoutingSection } from "../common/RoutingContract";
-import { type RouteDefaults, type RouteResult, type RouteSettings, ROUTING_CHANNEL, ROUTING_PROGRESS_CHANNEL, type RoutingIpcInterface, type RoutingProgress } from "../common/RoutingIpc";
+import { type DuctWriteResult, type RouteDefaults, type RouteResult, type RouteSettings, ROUTING_CHANNEL, ROUTING_PROGRESS_CHANNEL, type RoutingIpcInterface, type RoutingProgress } from "../common/RoutingIpc";
 import { routingDecorator } from "./RoutingDecorator";
 import { RoutingResults } from "./RoutingResults";
 import "./RoutingWidget.css";
@@ -54,6 +54,8 @@ export function RoutingWidget() {
   const [result, setResult] = React.useState<RouteResult | undefined>(routingDecorator.result);
   const [showGrid, setShowGrid] = React.useState(routingDecorator.showGrid);
   const [error, setError] = React.useState<string>();
+  const [placing, setPlacing] = React.useState(false);
+  const [placed, setPlaced] = React.useState<DuctWriteResult>();
 
   React.useEffect(() => {
     routingIpc().routeDefaults().then((d) => {
@@ -79,6 +81,7 @@ export function RoutingWidget() {
     setRunning(true);
     setProgress(undefined);
     setError(undefined);
+    setPlaced(undefined);
     try {
       const routed = await routingIpc().route(settings);
       routingDecorator.setResult(routed);
@@ -87,6 +90,21 @@ export function RoutingWidget() {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setRunning(false);
+    }
+  };
+
+  const place = async () => {
+    if (!result)
+      return;
+    setPlacing(true);
+    setError(undefined);
+    setPlaced(undefined);
+    try {
+      setPlaced(await routingIpc().placeDucts(result));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPlacing(false);
     }
   };
 
@@ -156,6 +174,14 @@ export function RoutingWidget() {
           Show the {result.request.grid.legSpacing} m leg grid in the view
         </label>
         <RoutingResults result={result} />
+        {result.response.segments.length > 0 && <button type="button" className="bhom-button" disabled={placing} onClick={place}>
+          {placing ? "Placing…" : `Place ${result.request.outputKind}s`}
+        </button>}
+        {placed && <div className="bhom-placed">
+          Placed {placed.placed} {result.request.outputKind}s ({placed.length.toFixed(1)} m) in the MEP Routing model
+          {placed.replaced > 0 && `, replacing ${placed.replaced} from earlier runs`}
+          {placed.spikeBoxesDeleted > 0 && `, and deleted ${placed.spikeBoxesDeleted} Spike B test boxes`}. Saved in the briefcase, not pushed.
+        </div>}
       </>}
     </form>
   );

@@ -66,9 +66,24 @@ export interface BriefcasePushResult {
   hasPendingTxns: boolean;
 }
 
+/** What placeDucts wrote: the elements are saved in the briefcase but not pushed. Lengths in metres. */
+export interface DuctWriteResult {
+  modelId: string;
+  categoryId: string;
+  /** Elements placed, one per segment. */
+  placed: number;
+  length: number;
+  /** Elements of the same system from earlier runs, pushed or not, deleted first. */
+  replaced: number;
+  /** Phase 0 "Spike B test box" elements deleted. */
+  spikeBoxesDeleted: number;
+}
+
 export interface RoutingIpcInterface {
   /** The config defaults and systems, to fill in the panel. */
   routeDefaults(): Promise<RouteDefaults>;
   /** Reads the active briefcase with these settings and routes it. Progress arrives on ROUTING_PROGRESS_CHANNEL. One run at a time. */
   route(settings: RouteSettings): Promise<RouteResult>;
+  /** Writes a route's segments as elements in the "MEP Routing" model and saves, replacing the system's earlier runs. Doesn't push. */
+  placeDucts(result: RouteResult): Promise<DuctWriteResult>;
 }

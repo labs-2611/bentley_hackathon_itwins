@@ -23,12 +23,13 @@ const defaults: RouteDefaults = {
 describe("RoutingWidget", () => {
   let finishRoute: (result: RouteResult) => void;
   let sendProgress: (progress: RoutingProgress) => void;
+  const placeDucts = jest.fn(async (_result: RouteResult) => ({ modelId: "0x1", categoryId: "0x2", placed: 13, length: 64.6, replaced: 13, spikeBoxesDeleted: 0 }));
   const route = jest.fn(async (_settings: RouteSettings) => new Promise<RouteResult>((resolve) => (finishRoute = resolve)));
 
   beforeEach(() => {
     jest.spyOn(IModelApp, "viewManager", "get").mockReturnValue({ invalidateDecorationsAllViews: jest.fn() } as unknown as typeof IModelApp.viewManager);
     routingDecorator.setResult(undefined);
-    const ipc = { routeDefaults: async () => defaults, route } as Partial<RoutingIpcInterface>;
+    const ipc = { routeDefaults: async () => defaults, route, placeDucts } as Partial<RoutingIpcInterface>;
     jest.spyOn(IpcApp, "makeIpcProxy").mockReturnValue(ipc);
     jest.spyOn(IpcApp, "addListener").mockImplementation((_channel, listener) => {
       sendProgress = (progress) => listener({} as never, progress);
@@ -80,5 +81,15 @@ describe("RoutingWidget", () => {
     fireEvent.click(grid);
     expect(routingDecorator.showGrid).toBe(true);
     routingDecorator.setShowGrid(false);
+  });
+
+  it("places the routed pipes and says what was written", async () => {
+    routingDecorator.setResult({ request, response, readMs: 400, routeMs: 2100 });
+    render(<RoutingWidget />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Place pipes" }));
+    expect(await screen.findByText(/^Placed 13 pipes/)).toHaveTextContent(
+      "Placed 13 pipes (64.6 m) in the MEP Routing model, replacing 13 from earlier runs. Saved in the briefcase, not pushed.", { normalizeWhitespace: true });
+    expect(placeDucts).toHaveBeenCalledWith(expect.objectContaining({ request, response }));
   });
 });
